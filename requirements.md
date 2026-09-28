@@ -62,6 +62,7 @@ classDiagram
     Student "1" -- "*" Exam : registers
     Student "1" -- "*" Grade : receives
     Exam "1" -- "*" Grade : results in
+```
 
 
 ## 2. Procesy a kľúčové scenáre
