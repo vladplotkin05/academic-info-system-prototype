@@ -2,6 +2,7 @@
 V rámci systému AIS definujeme nasledujúce kľúčové entity:Študent (Student): Používateľ, ktorý študuje na univerzite, zapisuje si predmety a zúčastňuje sa skúšok.Učiteľ (Teacher): Používateľ, ktorý vyučuje predmety, vypisuje termíny skúšok a hodnotí študentov.Predmet (Subject): Vyučovací predmet s určeným počtom kreditov (ECTS), ktorý je súčasťou študijného plánu.Zápis (Enrollment): Spojovacia entita, ktorá zaznamenáva, že konkrétny študent študuje konkrétny predmet.Skúška (Exam): Konkrétny dátum a čas konania skúšky z predmetu, pričom má obmedzenú kapacitu miest.Hodnotenie (Grade): Výsledok študenta zo skúšky alebo za absolvovanie predmetu.Diagram tried (Mermaid)
 
 classDiagram
+
     class Student {
         +String studentId
         +String fullName
