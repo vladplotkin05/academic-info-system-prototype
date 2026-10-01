@@ -158,6 +158,7 @@ Klasifikačná škála: A (1,0; 91–100 %), B (1,5), C (2,0), D (2,5), E (3,0),
 ---
 
 ## 3. Mermaid diagram
+```mermaid
 erDiagram
     UNIVERSITY ||--o{ FACULTY : "má"
     FACULTY ||--o{ DEPARTMENT : "združuje"
@@ -463,6 +464,7 @@ erDiagram
         string grade_code FK
         datetime held_at
     }
+```
 ---
 
 ## 4. Integritné pravidlá a odporúčania
