@@ -158,8 +158,6 @@ Klasifikačná škála: A (1,0; 91–100 %), B (1,5), C (2,0), D (2,5), E (3,0),
 ---
 
 ## 3. Mermaid diagram
-
-```mermaid
 erDiagram
     UNIVERSITY ||--o{ FACULTY : "má"
     FACULTY ||--o{ DEPARTMENT : "združuje"
@@ -228,169 +226,243 @@ erDiagram
     EXAM_COMMITTEE ||--o{ DEFENSE : "hodnotí"
     GRADE ||--o{ DEFENSE : "výsledok"
 
-    UNIVERSITY { int id PK
-        string name }
-    FACULTY { int id PK
+    UNIVERSITY {
+        int id PK
+        string name
+    }
+    FACULTY {
+        int id PK
         int university_id FK
         string code
-        string name }
-    DEPARTMENT { int id PK
+        string name
+    }
+    DEPARTMENT {
+        int id PK
         int faculty_id FK
         string code
-        string type }
-    STUDY_PROGRAM { int id PK
+        string type
+    }
+    STUDY_PROGRAM {
+        int id PK
         int faculty_id FK
         string code
-        string degree }
-    STUDY_PROGRAM_VERSION { int id PK
+        string degree
+    }
+    STUDY_PROGRAM_VERSION {
+        int id PK
         int program_id FK
         date valid_from
         date valid_to
         string study_form
-        int total_credits }
-    PROGRAM_GUARANTOR { int program_version_id PK, FK
-        int teacher_id PK, FK
+        int total_credits
+    }
+    PROGRAM_GUARANTOR {
+        int program_version_id PK,FK
+        int teacher_id PK,FK
         string guarantor_type
         date valid_from
-        date valid_to }
-    PERSON { int id PK
+        date valid_to
+    }
+    PERSON {
+        int id PK
         string last_name
         string email
-        boolean is_external }
-    USER_ACCOUNT { int id PK
+        boolean is_external
+    }
+    USER_ACCOUNT {
+        int id PK
         int person_id FK
         string username
-        string status }
-    ROLE { int id PK
-        string code }
-    USER_ROLE { int account_id PK, FK
-        int role_id PK, FK
+        string status
+    }
+    ROLE {
+        int id PK
+        string code
+    }
+    USER_ROLE {
+        int account_id PK,FK
+        int role_id PK,FK
         int faculty_id FK
         date valid_from
-        date valid_to }
-    STUDENT { int person_id PK, FK }
-    TEACHER { int person_id PK, FK
-        string academic_rank }
-    TEACHER_POSITION { int teacher_id PK, FK
-        int department_id PK, FK
+        date valid_to
+    }
+    STUDENT {
+        int person_id PK,FK
+    }
+    TEACHER {
+        int person_id PK,FK
+        string academic_rank
+    }
+    TEACHER_POSITION {
+        int teacher_id PK,FK
+        int department_id PK,FK
         string position
-        decimal workload_fte }
-    STUDY { int id PK
+        decimal workload_fte
+    }
+    STUDY {
+        int id PK
         int student_id FK
         int program_version_id FK
         string personal_number
         string status
-        date start_date }
-    COURSE { int id PK
+        date start_date
+    }
+    COURSE {
+        int id PK
         int department_id FK
         int guarantor_teacher_id FK
         string code
         int ects_credits
-        string completion_type }
-    PROGRAM_COURSE { int program_version_id PK, FK
-        int course_id PK, FK
+        string completion_type
+    }
+    PROGRAM_COURSE {
+        int program_version_id PK,FK
+        int course_id PK,FK
         string course_category
         int recommended_year
         int recommended_term
-        int elective_group_id FK }
-    ELECTIVE_GROUP { int id PK
+        int elective_group_id FK
+    }
+    ELECTIVE_GROUP {
+        int id PK
         int program_version_id FK
-        int min_credits }
-    PREREQUISITE { int course_id PK, FK
-        int required_course_id PK, FK
+        int min_credits
+    }
+    PREREQUISITE {
+        int course_id PK,FK
+        int required_course_id PK,FK
         string type
-        string min_grade_id }
-    ACADEMIC_YEAR { int id PK
-        string label }
-    TERM { int id PK
+        string min_grade_id
+    }
+    ACADEMIC_YEAR {
+        int id PK
+        string label
+    }
+    TERM {
+        int id PK
         int academic_year_id FK
-        string type }
-    ENROLLMENT_SHEET { int id PK
+        string type
+    }
+    ENROLLMENT_SHEET {
+        int id PK
         int study_id FK
         int academic_year_id FK
         int study_year
-        string status }
-    COURSE_OFFERING { int id PK
+        string status
+    }
+    COURSE_OFFERING {
+        int id PK
         int course_id FK
         int term_id FK
-        int capacity }
-    COURSE_REGISTRATION { int id PK
+        int capacity
+    }
+    COURSE_REGISTRATION {
+        int id PK
         int sheet_id FK
         int offering_id FK
         int attempt_no
-        string status }
-    ROOM { int id PK
+        string status
+    }
+    ROOM {
+        int id PK
         string building
         string number
-        int capacity }
-    SCHEDULE_UNIT { int id PK
+        int capacity
+    }
+    SCHEDULE_UNIT {
+        int id PK
         int offering_id FK
         int room_id FK
         string type
         int day_of_week
         time start_time
-        time end_time }
-    SCHEDULE_UNIT_TEACHER { int schedule_unit_id PK, FK
-        int teacher_id PK, FK
+        time end_time
+    }
+    SCHEDULE_UNIT_TEACHER {
+        int schedule_unit_id PK,FK
+        int teacher_id PK,FK
         string role
-        int hours }
-    SCHEDULE_ENROLLMENT { int schedule_unit_id PK, FK
-        int course_registration_id PK, FK
-        datetime enrolled_at }
-    EXAM_TERM { int id PK
+        int hours
+    }
+    SCHEDULE_ENROLLMENT {
+        int schedule_unit_id PK,FK
+        int course_registration_id PK,FK
+        datetime enrolled_at
+    }
+    EXAM_TERM {
+        int id PK
         int offering_id FK
         int examiner_teacher_id FK
         int room_id FK
         datetime start_at
         string type
-        int capacity }
-    EXAM_REGISTRATION { int id PK
+        int capacity
+    }
+    EXAM_REGISTRATION {
+        int id PK
         int exam_term_id FK
         int course_registration_id FK
-        string attendance }
-    GRADE { string code PK
+        string attendance
+    }
+    GRADE {
+        string code PK
         decimal numeric_value
-        boolean is_passing }
-    ASSESSMENT_REPORT { int id PK
+        boolean is_passing
+    }
+    ASSESSMENT_REPORT {
+        int id PK
         int course_registration_id FK
         int exam_registration_id FK
         int assessor_teacher_id FK
         string grade_code FK
         decimal points_total
-        boolean is_final }
-    THESIS_TOPIC { int id PK
+        boolean is_final
+    }
+    THESIS_TOPIC {
+        int id PK
         int supervisor_teacher_id FK
         int department_id FK
         int program_id FK
         string title_sk
-        string thesis_type }
-    THESIS { int id PK
+        string thesis_type
+    }
+    THESIS {
+        int id PK
         int topic_id FK
         int study_id FK
         int supervisor_teacher_id FK
         string status
-        decimal plagiarism_score }
-    THESIS_OPPONENT { int thesis_id PK, FK
-        int person_id PK, FK
-        date deadline }
-    THESIS_REVIEW { int id PK
+        decimal plagiarism_score
+    }
+    THESIS_OPPONENT {
+        int thesis_id PK,FK
+        int person_id PK,FK
+        date deadline
+    }
+    THESIS_REVIEW {
+        int id PK
         int thesis_id FK
         int reviewer_person_id FK
         string review_type
-        string proposed_grade_code FK }
-    EXAM_COMMITTEE { int id PK
-        string name }
-    COMMITTEE_MEMBER { int committee_id PK, FK
-        int person_id PK, FK
-        string role }
-    DEFENSE { int id PK
+        string proposed_grade_code FK
+    }
+    EXAM_COMMITTEE {
+        int id PK
+        string name
+    }
+    COMMITTEE_MEMBER {
+        int committee_id PK,FK
+        int person_id PK,FK
+        string role
+    }
+    DEFENSE {
+        int id PK
         int thesis_id FK
         int committee_id FK
         int attempt_no
         string grade_code FK
-        datetime held_at }
-```
-
+        datetime held_at
+    }
 ---
 
 ## 4. Integritné pravidlá a odporúčania
