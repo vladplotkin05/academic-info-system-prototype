@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: ais-tuke-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ais_tuke
+    username: ais_user
+    password: ais_password
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Konzervatívne defaulty pre HikariCP pool, prispôsobiť podľa záťaže
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 5000
+      pool-name: AisTukeHikariPool
+
+  jpa:
+    hibernate:
+      # Flyway riadi schému -> Hibernate ju len validuje, nikdy negeneruje.
+      # Toto je kľúčové: ddl-auto: update/create je v produkcii zakázané.
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    out-of-order: true
+
+# Spring Boot Actuator sprístupňuje vstavaný health endpoint,
+# ktorý využívame ako stavebný kameň pre vlastný /health/ready
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+  health:
+    db:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8081}
+
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+    sk.tuke.ais: ${APP_LOG_LEVEL:DEBUG}

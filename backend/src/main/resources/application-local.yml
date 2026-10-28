@@ -1,0 +1,15 @@
+# Aktivuje sa profilom "local" (napr. SPRING_PROFILES_ACTIVE=local)
+# len na pohodlie lokálneho vývoja mimo kontajnera.
+
+spring:
+  jpa:
+    show-sql: true
+
+  flyway:
+    # V lokálnom/testovacom prostredí aplikujeme aj vývojové seed dáta
+    # navyše oproti produkčným (nutným) číselníkom z db/migration.
+    locations: classpath:db/migration,classpath:db/seed
+
+logging:
+  level:
+    org.hibernate.SQL: DEBUG

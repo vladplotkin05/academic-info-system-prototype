@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1b2a">
+  <title>Zápis predmetov | AIS TUKE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.course-details{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s ease}.course-details.open{grid-template-rows:1fr}.course-details>div{overflow:hidden}</style>
+</head>
+<body class="min-h-screen bg-[#f4f6fa] text-slate-800 antialiased">
+  <div class="min-h-screen md:flex">
+    <aside class="flex shrink-0 items-center justify-between bg-[#0d1b2a] px-5 py-4 text-white md:min-h-screen md:w-[258px] md:flex-col md:items-stretch md:justify-start md:px-4 md:py-7">
+      <a href="#main" class="flex items-center gap-3 px-2" aria-label="AIS TUKE – domov">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-xs font-black tracking-wide">AIS</span>
+        <span class="text-lg font-bold tracking-wide">AIS TUKE</span>
+      </a>
+      <nav class="hidden space-y-2 md:mt-12 md:block" aria-label="Hlavná navigácia">
+        <a href="#main" class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg>Dashboard
+        </a>
+        <a id="enrollment-tab" href="#courses" aria-current="page" class="flex items-center gap-3 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-950/20">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.75A1.75 1.75 0 0 1 5.75 4H20v14.25A1.75 1.75 0 0 1 18.25 20H5.75A1.75 1.75 0 0 1 4 18.25V5.75ZM8 4v16M12 8h4M12 12h4"/></svg>
+          <span>Study Plan &amp; Enrollment</span>
+        </a>
+        <a id="timetable-tab" href="#timetable-view" class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 17.5 7.5 13l3 3L18 8.5M14 8.5h4v4M4 4h16v16H4z"/></svg>Timetable
+        </a>
+        <a href="#courses" class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z"/><path stroke-linecap="round" d="M8 13h3m-3 3h6"/></svg>Skúškové termíny
+        </a>
+        <a href="#student-select" class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>Môj profil
+        </a>
+      </nav>
+      <div class="hidden text-xs leading-5 text-slate-500 md:mt-auto md:block md:px-3">Akademický informačný systém<br>Technická univerzita v Košiciach</div>
+    </aside>
+
+    <main id="main" class="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-9 lg:px-12">
+      <div class="mx-auto max-w-7xl">
+        <header class="mb-8 flex flex-col gap-6 border-b border-slate-200 pb-7 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Študijný plán</p>
+            <h1 id="page-title" class="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Zápis predmetov</h1>
+            <p id="page-caption" class="mt-2 max-w-xl text-sm leading-6 text-slate-500">Vyberte si predmety na semester a sledujte dostupné miesta a požadované prerekvizity.</p>
+          </div>
+          <div class="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm xl:w-[390px]">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <label for="student-select" class="text-xs font-semibold text-slate-500">Študent</label>
+              <span id="credit-label" class="text-sm font-bold text-slate-800">Zapísané kredity: 0 / 30 ECTS</span>
+            </div>
+            <select id="student-select" class="mb-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100">
+              <option value="1">Jana Uhliarová (ID: 1)</option>
+              <option value="2">Peter Novák (ID: 2)</option>
+            </select>
+            <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Zapísané kredity" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><div id="credit-progress" class="h-full rounded-full bg-blue-600 transition-all duration-500" style="width:0%"></div></div>
+          </div>
+        </header>
+
+        <div id="enrollment-view">
+        <section aria-label="Vyhľadávanie a filtre" class="mb-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,1fr)_220px_220px]">
+            <label class="relative block">
+              <span class="sr-only">Hľadať predmet</span>
+              <svg class="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/></svg>
+              <input id="course-search" type="search" placeholder="Hľadať podľa kódu, názvu alebo vyučujúceho" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100">
+            </label>
+            <label class="block"><span class="sr-only">Typ predmetu</span><select id="type-filter" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"><option value="">Všetky typy</option><option value="Povinné">Povinné</option><option value="Povinne voliteľné">Povinne voliteľné</option><option value="Výberové">Výberové</option></select></label>
+            <label class="block"><span class="sr-only">Semester</span><select id="semester-filter" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"><option value="">Všetky semestre</option><option value="Zimný semester">Zimný semester</option><option value="Letný semester">Letný semester</option></select></label>
+          </div>
+        </section>
+
+        <section id="courses" aria-labelledby="courses-heading">
+          <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div><h2 id="courses-heading" class="text-xl font-bold text-slate-900">Ponuka predmetov</h2><p id="course-count" class="mt-1 text-sm text-slate-500">Načítavam predmety…</p></div>
+            <button id="refresh-button" type="button" class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-blue-100">Obnoviť ponuku</button>
+          </div>
+          <div id="course-list" class="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3" aria-live="polite"><div class="col-span-full rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Načítavam ponuku predmetov…</div></div>
+        </section>
+        </div>
+
+        <section id="timetable-view" class="hidden" aria-labelledby="timetable-heading">
+          <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div><p class="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Týždenný prehľad</p><h2 id="timetable-heading" class="text-2xl font-bold text-slate-900">Môj rozvrh</h2><p id="timetable-caption" class="mt-1 text-sm text-slate-500">Rozvrh predmetov, na ktoré ste zapísaný.</p></div>
+            <button id="timetable-refresh" type="button" class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-blue-100">Obnoviť rozvrh</button>
+          </div>
+          <div id="timetable-empty" class="hidden rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center shadow-sm"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-blue-50 text-blue-600"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z"/><path stroke-linecap="round" d="M8 13h3m-3 3h6"/></svg></span><h3 class="mt-4 text-lg font-bold text-slate-900">Rozvrh je zatiaľ prázdny</h3><p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">Zatiaľ nemáte zapísané žiadne predmety v tomto semestri.</p><button id="empty-enrollment-link" type="button" class="mt-5 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">Pozrieť ponuku predmetov</button></div>
+          <div id="timetable-loading" class="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">Načítavam rozvrh…</div>
+          <div id="timetable-content" class="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div id="timetable-grid" class="grid min-w-[900px] grid-cols-5 gap-3"></div></div>
+        </section>
+        <footer class="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-400">AIS TUKE <span aria-hidden="true">·</span> Zápis predmetov</footer>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container" class="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-3 sm:bottom-6 sm:right-6" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
+
+  <script>
+    const courseList = document.getElementById('course-list');
+    const courseCount = document.getElementById('course-count');
+    const studentSelect = document.getElementById('student-select');
+    const enrollmentView = document.getElementById('enrollment-view');
+    const timetableView = document.getElementById('timetable-view');
+    const timetableLoading = document.getElementById('timetable-loading');
+    const timetableEmpty = document.getElementById('timetable-empty');
+    const timetableContent = document.getElementById('timetable-content');
+    const timetableGrid = document.getElementById('timetable-grid');
+    let currentView = 'enrollment';
+    const CREDIT_LIMIT = 30;
+    const searchInput = document.getElementById('course-search');
+    const typeFilter = document.getElementById('type-filter');
+    const semesterFilter = document.getElementById('semester-filter');
+    let apiCourses = [];
+    let allCourses = [];
+    let requestGeneration = 0;
+    const enrolledCourseIds = new Map();
+    const completedCourseCodes = new Map([
+      // Zodpovedá ukážkovým dátam DataInitializer: Jana už absolvovala PRO1.
+      ['1', new Set(['PRO1'])],
+      ['2', new Set()]
+    ]);
+    const serverPrerequisiteErrors = new Map();
+    const pendingCourseIds = new Set();
+
+    function studentSet(map, studentId) {
+      if (!map.has(studentId)) map.set(studentId, new Set());
+      return map.get(studentId);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+    }
+
+    function showToast(message, type = 'success') {
+      const styles = {
+        success: { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', iconColor: 'bg-emerald-100 text-emerald-700', role: 'status' },
+        error: { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2.8 19h18.4L12 3Z"/><path stroke-linecap="round" d="M12 9v4m0 3h.01"/></svg>', color: 'bg-rose-50 text-rose-800 border-rose-200', iconColor: 'bg-rose-100 text-rose-700', role: 'alert' },
+        info: { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5m0-8h.01"/></svg>', color: 'bg-amber-50 text-amber-900 border-amber-200', iconColor: 'bg-amber-100 text-amber-700', role: 'status' }
+      };
+      const style = styles[type] || styles.info;
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex translate-y-3 items-start gap-3 rounded-xl border px-4 py-3.5 opacity-0 shadow-lg shadow-slate-900/10 transition-all duration-300 ease-out ${style.color}`;
+      toast.setAttribute('role', style.role);
+      toast.innerHTML = `<span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${style.iconColor}">${style.icon}</span><p class="min-w-0 flex-1 pt-1 text-sm font-medium leading-5"></p><button type="button" class="pointer-events-auto -mr-1 rounded-md p-1 text-current/60 transition hover:bg-black/5 hover:text-current focus:outline-none focus:ring-2 focus:ring-current/30" aria-label="Zavrieť oznámenie"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg></button>`;
+      toast.querySelector('p').textContent = message;
+      const container = document.getElementById('toast-container');
+      const dismiss = () => {
+        if (toast.dataset.closing === 'true') return;
+        toast.dataset.closing = 'true';
+        toast.classList.add('translate-y-3', 'opacity-0');
+        window.setTimeout(() => toast.remove(), 300);
+      };
+      toast.querySelector('button').addEventListener('click', dismiss);
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-3', 'opacity-0'));
+      window.setTimeout(dismiss, 3500);
+    }
+
+    function normalizeText(value) {
+      return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('sk').trim();
+    }
+
+    function courseTypeCategory(type) {
+      const normalized = normalizeText(type);
+      if (normalized.includes('vyber')) return 'Výberové';
+      if (normalized.includes('povinne volitel')) return 'Povinne voliteľné';
+      return 'Povinné';
+    }
+
+    function isDemoCourse(course) { return course.demo === true; }
+
+    function demoCourses() {
+      return [
+        { id: 'demo-linear-algebra', code: 'MAT1', name: 'Lineárna algebra', credits: 5, capacity: 40, enrolledCount: 28, freePlaces: 12, full: false, prerequisites: [], type: 'Povinné', semester: 'Zimný semester', teacher: 'doc. RNDr. Martin Kováč, PhD.', conditions: 'Záverečná skúška a priebežné riešenie úloh.', description: 'Základy vektorových priestorov, matíc a lineárnych transformácií.', demo: true },
+        { id: 'demo-networks', code: 'SIE1', name: 'Počítačové siete', credits: 5, capacity: 24, enrolledCount: 24, freePlaces: 0, full: true, prerequisites: ['PRO1'], type: 'Povinne voliteľné', semester: 'Letný semester', teacher: 'Ing. Lucia Šimková, PhD.', conditions: 'Projekt a záverečný test.', description: 'Architektúra počítačových sietí, protokoly a základná konfigurácia.', demo: true },
+        { id: 'demo-english', code: 'ANG1', name: 'Odborná angličtina', credits: 3, capacity: 35, enrolledCount: 19, freePlaces: 16, full: false, prerequisites: [], type: 'Výberové', semester: 'Zimný semester', teacher: 'Mgr. Eva Horváthová', conditions: 'Aktívna účasť a ústna prezentácia.', description: 'Rozvoj odbornej slovnej zásoby a komunikácie v anglickom jazyku.', demo: true }
+      ];
+    }
+
+    function buildCourseList() {
+      const normalized = apiCourses.map(course => ({
+        ...course,
+        type: course.type || course.courseType || 'Povinné',
+        semester: course.semester || 'Zimný semester',
+        teacher: course.teacher || course.lecturer || 'Bude doplnené',
+        conditions: course.conditions || 'Podmienky absolvovania budú zverejnené vyučujúcim.',
+        description: course.description || `Predmet ${course.name} (${course.code}) je súčasťou študijného plánu.`,
+        demo: false
+      }));
+      // Rozhranie doplní ukážkové karty len pre malú trojpredmetovú ponuku backendu.
+      return normalized.length === 3 ? [...normalized, ...demoCourses()] : normalized;
+    }
+
+    function prerequisiteState(course, studentId) {
+      const codes = Array.isArray(course.prerequisites) ? course.prerequisites : [];
+      const completed = studentSet(completedCourseCodes, studentId);
+      const localMissing = codes.filter(code => !completed.has(code));
+      const serverMissing = serverPrerequisiteErrors.get(`${studentId}:${course.id}`) || [];
+      return [...new Set([...localMissing, ...serverMissing])];
+    }
+
+    function updateCredits() {
+      const studentId = studentSelect.value;
+      const enrolled = studentSet(enrolledCourseIds, studentId);
+      const credits = allCourses.reduce((total, course) => enrolled.has(String(course.id)) ? total + (Number(course.credits) || 0) : total, 0);
+      const shownCredits = Math.min(credits, CREDIT_LIMIT);
+      document.getElementById('credit-label').textContent = `Zapísané kredity: ${shownCredits} / ${CREDIT_LIMIT} ECTS`;
+      document.getElementById('credit-progress').style.width = `${Math.min(100, credits / CREDIT_LIMIT * 100)}%`;
+      document.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', String(shownCredits));
+    }
+
+    function renderCourses() {
+      const studentId = studentSelect.value;
+      const enrolled = studentSet(enrolledCourseIds, studentId);
+      const query = normalizeText(searchInput.value);
+      const selectedType = typeFilter.value;
+      const selectedSemester = semesterFilter.value;
+      const visibleCourses = allCourses.filter(course => {
+        const matchesQuery = !query || normalizeText(`${course.name} ${course.code}`).includes(query);
+        const matchesType = !selectedType || courseTypeCategory(course.type) === selectedType;
+        const matchesSemester = !selectedSemester || normalizeText(course.semester) === normalizeText(selectedSemester);
+        return matchesQuery && matchesType && matchesSemester;
+      });
+      courseCount.textContent = visibleCourses.length === 1 ? '1 predmet v ponuke' : `${visibleCourses.length} predmetov v ponuke`;
+      updateCredits();
+      if (!visibleCourses.length) {
+        courseList.innerHTML = `<div class="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center"><p class="font-semibold text-slate-800">${allCourses.length ? 'Nenašli sa žiadne predmety' : 'Zatiaľ tu nie sú žiadne predmety'}</p><p class="mt-1 text-sm text-slate-500">${allCourses.length ? 'Upravte vyhľadávanie alebo filtre.' : ''}</p></div>`;
+        return;
+      }
+
+      courseList.innerHTML = visibleCourses.map(course => {
+        const courseId = String(course.id);
+        const alreadyEnrolled = enrolled.has(courseId) || course.enrolled === true || course.isEnrolled === true;
+        const missing = prerequisiteState(course, studentId);
+        const full = course.full === true || Number(course.freePlaces) <= 0;
+        const occupied = Number(course.enrolledCount) || 0;
+        const capacity = Number(course.capacity) || 0;
+        const credits = Number(course.credits) || 0;
+        const percent = capacity > 0 ? Math.min(100, Math.round(occupied / capacity * 100)) : 0;
+        let badgeText = 'Voľné miesta';
+        let badgeClass = 'bg-emerald-50 text-emerald-700';
+        let buttonText = 'Zapísať';
+        let buttonClass = 'bg-amber-400 text-amber-950 hover:bg-amber-500 focus:ring-amber-200';
+        let disabled = false;
+        let barClass = 'bg-blue-500';
+        let notice = '';
+
+        if (alreadyEnrolled) {
+          badgeText = 'Zapísaný'; badgeClass = 'bg-emerald-50 text-emerald-700';
+          buttonText = '✓ Zapísaný'; buttonClass = 'cursor-not-allowed bg-emerald-100 text-emerald-700'; disabled = true;
+        } else if (missing.length) {
+          badgeText = 'Nesplnená prerekvizita'; badgeClass = 'bg-rose-50 text-rose-700';
+          buttonClass = 'cursor-not-allowed bg-slate-200 text-slate-500'; disabled = true;
+          barClass = 'bg-rose-500';
+          notice = `<div class="mt-4 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-xs font-medium leading-5 text-rose-700"><svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2.8 19h18.4L12 3Z"/><path stroke-linecap="round" d="M12 9v4m0 3h.01"/></svg><span>Chýba prerekvizita ${missing.map(escapeHtml).join(', ')}</span></div>`;
+        } else if (full) {
+          badgeText = 'Plná kapacita'; badgeClass = 'bg-rose-50 text-rose-700';
+          buttonText = 'Zaradiť ako náhradník'; buttonClass = 'bg-orange-500 text-white hover:bg-orange-600 focus:ring-orange-200';
+          barClass = 'bg-rose-500';
+        }
+        if (pendingCourseIds.has(`${studentId}:${courseId}`)) {
+          buttonText = 'Zapisujem...'; buttonClass = 'cursor-wait bg-slate-200 text-slate-500'; disabled = true;
+        }
+        const prerequisites = Array.isArray(course.prerequisites) ? course.prerequisites : [];
+        const prereqMarkup = prerequisites.length
+          ? `<div class="mt-4 flex flex-wrap items-center gap-2 text-xs"><span class="text-slate-400">Prerekvizity:</span>${prerequisites.map(code => `<span class="rounded bg-slate-100 px-2 py-1 font-semibold text-slate-600">${escapeHtml(code)}</span>`).join('')}</div>`
+          : '';
+        const buttonAction = full && !alreadyEnrolled && !missing.length ? 'waitlist' : (isDemoCourse(course) ? 'demo' : 'enroll');
+        return `<article class="flex min-h-[360px] flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_3px_16px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(15,23,42,0.09)] sm:p-6">
+          <div class="flex items-center justify-between gap-3"><span class="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold tracking-wide text-blue-700">${escapeHtml(course.code)}</span><span class="rounded-full px-2.5 py-1 text-[11px] font-bold ${badgeClass}">${escapeHtml(badgeText)}</span></div>
+          <h3 class="mt-5 text-lg font-bold leading-snug text-slate-900">${escapeHtml(course.name)}</h3>
+          <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span>${escapeHtml(courseTypeCategory(course.type))}</span><span aria-hidden="true">·</span><span>${escapeHtml(course.semester)}</span><span class="ml-auto rounded-md bg-blue-50 px-2 py-1 font-bold text-blue-700">${escapeHtml(credits)} ECTS</span></div>
+          ${prereqMarkup}
+          <div class="mt-6"><div class="mb-2 flex items-center justify-between text-xs"><span class="font-medium text-slate-500">Obsadenosť</span><span class="font-semibold ${full ? 'text-rose-600' : 'text-slate-700'}">${escapeHtml(occupied)} / ${escapeHtml(capacity)} miest</span></div><div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ${barClass} transition-all" style="width:${percent}%"></div></div></div>
+          ${notice}
+          <button type="button" data-course-id="${escapeHtml(courseId)}" data-action="${buttonAction}" class="course-action mt-auto inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition focus:outline-none focus:ring-4 ${buttonClass}" ${disabled ? 'disabled' : ''} ${pendingCourseIds.has(`${studentId}:${courseId}`) ? 'aria-busy="true"' : ''}>${pendingCourseIds.has(`${studentId}:${courseId}`) ? '<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 0 1 4 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>' : ''}${buttonText}</button>
+          <button type="button" class="detail-toggle mt-4 flex w-full items-center justify-between border-t border-slate-100 pt-4 text-left text-xs font-semibold text-slate-500 transition hover:text-blue-700" aria-expanded="false" aria-controls="course-detail-${escapeHtml(courseId)}"><span>Detail predmetu ⌄</span><svg class="h-4 w-4 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+          <div id="course-detail-${escapeHtml(courseId)}" class="course-details"><div><div class="space-y-3 pt-4 text-xs leading-5"><div><p class="font-semibold text-slate-700">Garant predmetu</p><p class="text-slate-500">${escapeHtml(course.teacher)}</p></div><div><p class="font-semibold text-slate-700">Podmienky absolvovania</p><p class="text-slate-500">${escapeHtml(course.conditions)}</p></div><div><p class="font-semibold text-slate-700">Stručný popis</p><p class="text-slate-500">${escapeHtml(course.description)}</p></div></div></div></div>
+        </article>`;
+      }).join('');
+
+      courseList.querySelectorAll('.course-action:not(:disabled)').forEach(button => button.addEventListener('click', () => handleCourseAction(button)));
+      courseList.querySelectorAll('.detail-toggle').forEach(button => button.addEventListener('click', () => {
+        const panel = document.getElementById(button.getAttribute('aria-controls'));
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(open));
+        panel.classList.toggle('open', open);
+        button.querySelector('span').textContent = open ? 'Skryť detail ⌃' : 'Detail predmetu ⌄';
+        button.querySelector('svg').classList.toggle('rotate-180', open);
+      }));
+    }
+
+    const timetableDays = [
+      { key: 'MONDAY', label: 'Pondelok' },
+      { key: 'TUESDAY', label: 'Utorok' },
+      { key: 'WEDNESDAY', label: 'Streda' },
+      { key: 'THURSDAY', label: 'Štvrtok' },
+      { key: 'FRIDAY', label: 'Piatok' }
+    ];
+
+    function setView(view) {
+      currentView = view;
+      const showTimetable = view === 'timetable';
+      enrollmentView.classList.toggle('hidden', showTimetable);
+      timetableView.classList.toggle('hidden', !showTimetable);
+      document.getElementById('page-title').textContent = showTimetable ? 'Môj rozvrh' : 'Zápis predmetov';
+      document.getElementById('page-caption').textContent = showTimetable
+        ? 'Týždenný prehľad výučby predmetov, na ktoré ste zapísaný.'
+        : 'Vyberte si predmety na semester a sledujte dostupné miesta a požadované prerekvizity.';
+
+      const enrollmentTab = document.getElementById('enrollment-tab');
+      const timetableTab = document.getElementById('timetable-tab');
+      for (const [tab, active] of [[enrollmentTab, !showTimetable], [timetableTab, showTimetable]]) {
+        tab.classList.toggle('bg-blue-600', active);
+        tab.classList.toggle('text-white', active);
+        tab.classList.toggle('font-semibold', active);
+        tab.classList.toggle('shadow-lg', active);
+        tab.classList.toggle('shadow-blue-950/20', active);
+        tab.classList.toggle('text-slate-300', !active);
+        tab.classList.toggle('hover:bg-white/5', !active);
+        tab.classList.toggle('hover:text-white', !active);
+        if (active) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+      }
+      if (showTimetable) loadTimetable();
+    }
+
+    function renderTimetable(units) {
+      const empty = units.length === 0;
+      timetableLoading.classList.add('hidden');
+      timetableEmpty.classList.toggle('hidden', !empty);
+      timetableContent.classList.toggle('hidden', empty);
+      if (empty) return;
+
+      const grouped = new Map(timetableDays.map(day => [day.key, []]));
+      units.forEach(unit => {
+        const dayKey = String(unit.dayOfWeek || '').toUpperCase();
+        if (grouped.has(dayKey)) grouped.get(dayKey).push(unit);
+      });
+      const colors = [
+        'border-blue-200 bg-blue-50 text-blue-900',
+        'border-violet-200 bg-violet-50 text-violet-900',
+        'border-emerald-200 bg-emerald-50 text-emerald-900',
+        'border-amber-200 bg-amber-50 text-amber-900',
+        'border-rose-200 bg-rose-50 text-rose-900',
+        'border-cyan-200 bg-cyan-50 text-cyan-900'
+      ];
+      timetableGrid.innerHTML = timetableDays.map(day => {
+        const dayUnits = grouped.get(day.key).sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+        const blocks = dayUnits.length
+          ? dayUnits.map((unit, index) => `<article class="rounded-xl border p-3 ${colors[index % colors.length]}"><p class="text-xs font-bold">${escapeHtml(String(unit.startTime || '').slice(0, 5))} – ${escapeHtml(String(unit.endTime || '').slice(0, 5))}</p><h3 class="mt-2 text-sm font-bold leading-snug">${escapeHtml(unit.courseName)}</h3><p class="mt-1 text-xs font-semibold opacity-75">${escapeHtml(unit.courseCode)}</p><p class="mt-3 flex items-center gap-1.5 text-xs opacity-80"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>${escapeHtml(unit.room)}</p></article>`).join('')
+          : '<p class="px-2 py-3 text-center text-xs text-slate-400">Bez výučby</p>';
+        return `<div class="min-h-64 rounded-xl bg-slate-50/70 p-2.5"><h3 class="mb-3 border-b border-slate-200 px-1 pb-3 text-center text-sm font-bold text-slate-700">${day.label}</h3><div class="space-y-3">${blocks}</div></div>`;
+      }).join('');
+    }
+
+    let timetableRequestId = 0;
+    async function loadTimetable() {
+      const requestId = ++timetableRequestId;
+      const studentId = studentSelect.value;
+      timetableEmpty.classList.add('hidden');
+      timetableContent.classList.add('hidden');
+      timetableLoading.classList.remove('hidden');
+      try {
+        const response = await fetch(`/api/enrollments/${encodeURIComponent(studentId)}/timetable`, {
+          headers: { Accept: 'application/json' }
+        });
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.detail || `Rozvrh sa nepodarilo načítať (HTTP ${response.status}).`);
+        }
+        const units = await response.json();
+        if (requestId !== timetableRequestId) return;
+        if (!Array.isArray(units)) throw new Error('Backend vrátil neočakávaný formát rozvrhu.');
+        timetableEmpty.querySelector('p').textContent = 'Zatiaľ nemáte zapísané žiadne predmety v tomto semestri.';
+        renderTimetable(units);
+      } catch (error) {
+        if (requestId !== timetableRequestId) return;
+        timetableLoading.classList.add('hidden');
+        timetableContent.classList.add('hidden');
+        timetableEmpty.querySelector('h3').textContent = 'Rozvrh sa nepodarilo načítať';
+        timetableEmpty.querySelector('p').textContent = error.message || 'Skúste to znova neskôr.';
+        timetableEmpty.classList.remove('hidden');
+        showToast(error.message || 'Rozvrh sa nepodarilo načítať.', 'error');
+      }
+    }
+
+    async function loadCourses() {
+      const generation = ++requestGeneration;
+      courseCount.textContent = 'Načítavam predmety…';
+      if (!allCourses.length) courseList.innerHTML = '<div class="col-span-full rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Načítavam ponuku predmetov…</div>';
+      try {
+        const response = await fetch('/api/courses', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`Nepodarilo sa načítať predmety (HTTP ${response.status}).`);
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error('Backend vrátil neočakávaný formát zoznamu predmetov.');
+        if (generation !== requestGeneration) return;
+        apiCourses = data;
+        const enrolled = studentSet(enrolledCourseIds, studentSelect.value);
+        data.forEach(course => { if (course.enrolled === true || course.isEnrolled === true) enrolled.add(String(course.id)); });
+        allCourses = buildCourseList();
+        renderCourses();
+      } catch (error) {
+        if (generation !== requestGeneration) return;
+        courseCount.textContent = 'Ponuku sa nepodarilo obnoviť';
+        if (!allCourses.length) courseList.innerHTML = `<div class="col-span-full rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">${escapeHtml(error.message || 'Skontrolujte pripojenie k serveru.')}</div>`;
+        else renderCourses();
+      }
+    }
+
+    async function handleCourseAction(button) {
+      const action = button.dataset.action;
+      const courseId = button.dataset.courseId;
+      const course = allCourses.find(item => String(item.id) === courseId);
+      if (action === 'demo' || isDemoCourse(course)) {
+        showToast('Toto je len vizuálne demo, backend nespravuje tento predmet.', 'info');
+        return;
+      }
+      if (action === 'waitlist') {
+        showToast('Zoznam náhradníkov zatiaľ nie je podporovaný backendom.', 'info');
+        return;
+      }
+
+      const studentId = studentSelect.value;
+      const pendingKey = `${studentId}:${courseId}`;
+      if (pendingCourseIds.has(pendingKey)) return;
+      pendingCourseIds.add(pendingKey);
+      renderCourses();
+      let shouldRefresh = false;
+      try {
+        const response = await fetch('/api/enrollments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ studentId: Number(studentId), courseId: Number(courseId) })
+        });
+        if (response.status === 201) {
+          studentSet(enrolledCourseIds, studentId).add(courseId);
+          updateCredits();
+          renderCourses();
+          showToast('Úspešne zapísané!', 'success');
+          shouldRefresh = true;
+        } else {
+          const errorData = await response.json().catch(() => ({}));
+          if (response.status === 400 && Array.isArray(errorData.missingPrerequisites)) {
+            serverPrerequisiteErrors.set(pendingKey, errorData.missingPrerequisites);
+          }
+          if (response.status === 409 && /už zapísaný|už úspešne absolvovaný/i.test(`${errorData.title || ''} ${errorData.detail || ''}`)) {
+            studentSet(enrolledCourseIds, studentId).add(courseId);
+          }
+          showToast(errorData.detail || `Zápis sa nepodaril (HTTP ${response.status}).`, 'error');
+          shouldRefresh = true;
+        }
+      } catch (error) {
+        showToast(error.message || 'Nepodarilo sa spojiť so serverom. Skúste to znova.', 'error');
+        shouldRefresh = true;
+      } finally {
+        pendingCourseIds.delete(pendingKey);
+        renderCourses();
+        if (shouldRefresh) await loadCourses();
+      }
+    }
+
+    document.getElementById('refresh-button').addEventListener('click', loadCourses);
+    document.getElementById('timetable-refresh').addEventListener('click', loadTimetable);
+    document.getElementById('enrollment-tab').addEventListener('click', event => {
+      event.preventDefault();
+      setView('enrollment');
+    });
+    document.getElementById('timetable-tab').addEventListener('click', event => {
+      event.preventDefault();
+      setView('timetable');
+    });
+    document.getElementById('empty-enrollment-link').addEventListener('click', () => setView('enrollment'));
+    studentSelect.addEventListener('change', () => {
+      renderCourses();
+      if (currentView === 'timetable') loadTimetable();
+    });
+    searchInput.addEventListener('input', renderCourses);
+    typeFilter.addEventListener('change', renderCourses);
+    semesterFilter.addEventListener('change', renderCourses);
+    loadCourses();
+  </script>
+</body>
+</html>
