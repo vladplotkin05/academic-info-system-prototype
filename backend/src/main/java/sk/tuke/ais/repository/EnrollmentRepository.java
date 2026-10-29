@@ -13,6 +13,8 @@ import java.util.Set;
 
 public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 
+    boolean existsByCourseId(Long courseId);
+
     Optional<Enrollment> findFirstByStudentIdAndCourseIdAndStatusIn(
             Long studentId, Long courseId, Collection<EnrollmentStatus> statuses);
 
@@ -23,6 +25,8 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
                                                 @Param("status") EnrollmentStatus status);
 
     List<Enrollment> findAllByStudentIdAndStatus(Long studentId, EnrollmentStatus status);
+
+    List<Enrollment> findAllByStudentIdAndStatusOrderByCourse_CodeAsc(Long studentId, EnrollmentStatus status);
 
     /** Obsadenosť všetkých predmetov naraz (pre GET /api/courses). */
     @Query("select e.course.id as courseId, count(e) as total from Enrollment e "

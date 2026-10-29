@@ -29,9 +29,18 @@ public class Student {
     @Column(nullable = false, length = 100)
     private String lastName;
 
-    public Student(String personalNumber, String firstName, String lastName) {
+    @Column(nullable = false, length = 255)
+    private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private StudentRole role = StudentRole.STUDENT;
+
+    public Student(String personalNumber, String firstName, String lastName, String password) {
         this.personalNumber = personalNumber;
         this.firstName = firstName;
         this.lastName = lastName;
+        this.password = password;
+        this.role = StudentRole.STUDENT;
     }
 }

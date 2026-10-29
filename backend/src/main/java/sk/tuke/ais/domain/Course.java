@@ -37,6 +37,12 @@ public class Course {
     @Column(nullable = false)
     private int capacity;
 
+    @Column(nullable = false, length = 40)
+    private String type = "Povinné";
+
+    @Column(nullable = false, length = 40)
+    private String semester = "Zimný semester";
+
     /** Self-referencing M:N. Predmety, ktoré musí študent mať COMPLETED. */
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
@@ -53,6 +59,8 @@ public class Course {
         this.name = name;
         this.credits = credits;
         this.capacity = capacity;
+        this.type = "Povinné";
+        this.semester = "Zimný semester";
     }
 
     public void addPrerequisite(Course prerequisite) {

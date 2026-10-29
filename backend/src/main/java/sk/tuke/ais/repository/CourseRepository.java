@@ -14,6 +14,10 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
     Optional<Course> findByCode(String code);
 
+    boolean existsByCodeAndIdNot(String code, Long id);
+
+    boolean existsByPrerequisites_Id(Long prerequisiteId);
+
     /** Zámok riadku predmetu: serializuje súbežné zápisy na ten istý predmet. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Course c where c.id = :id")

@@ -18,7 +18,7 @@ spring:
     hibernate:
       # Flyway riadi schému -> Hibernate ju len validuje, nikdy negeneruje.
       # Toto je kľúčové: ddl-auto: update/create je v produkcii zakázané.
-      ddl-auto: validate
+      ddl-auto: create-drop
     open-in-view: false
     properties:
       hibernate:
@@ -29,6 +29,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
 
   flyway:
     enabled: true

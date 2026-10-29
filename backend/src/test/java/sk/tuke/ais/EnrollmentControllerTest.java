@@ -4,10 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import sk.tuke.ais.api.EnrollmentController;
 import sk.tuke.ais.api.EnrollmentResponse;
+import sk.tuke.ais.config.SecurityConfig;
 import sk.tuke.ais.domain.EnrollmentStatus;
 import sk.tuke.ais.exception.CourseFullException;
 import sk.tuke.ais.exception.PrerequisiteNotMetException;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = EnrollmentController.class)
+@Import(SecurityConfig.class)
 class EnrollmentControllerTest {
 
     @Autowired

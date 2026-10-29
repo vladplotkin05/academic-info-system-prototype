@@ -16,12 +16,14 @@ import sk.tuke.ais.exception.CourseFullException;
 import sk.tuke.ais.exception.PrerequisiteNotMetException;
 import sk.tuke.ais.repository.CourseRepository;
 import sk.tuke.ais.repository.EnrollmentRepository;
+import sk.tuke.ais.repository.GradeRepository;
+import sk.tuke.ais.repository.NotificationRepository;
 import sk.tuke.ais.repository.StudentRepository;
+import sk.tuke.ais.repository.WaitlistRepository;
 import sk.tuke.ais.service.EnrollmentService;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -44,6 +46,12 @@ class EnrollmentServiceTest {
     private CourseRepository courseRepository;
     @Mock
     private EnrollmentRepository enrollmentRepository;
+    @Mock
+    private GradeRepository gradeRepository;
+    @Mock
+    private WaitlistRepository waitlistRepository;
+    @Mock
+    private NotificationRepository notificationRepository;
 
     @InjectMocks
     private EnrollmentService enrollmentService;
@@ -53,7 +61,7 @@ class EnrollmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        student = new Student("AIS2026007", "Alex", "Testovací");
+        student = new Student("AIS2026007", "Alex", "Testovací", "heslo123");
         student.setId(STUDENT_ID);
         course = new Course("PRO1", "Programovanie I", 6, 2);
         course.setId(COURSE_ID);
@@ -124,8 +132,8 @@ class EnrollmentServiceTest {
         Course prerequisite = new Course("PRO0", "Základy programovania", 5, 30);
         prerequisite.setId(3L);
         course.addPrerequisite(prerequisite);
-        when(enrollmentRepository.findCourseIdsByStudentIdAndStatus(STUDENT_ID, EnrollmentStatus.COMPLETED))
-                .thenReturn(Set.of());
+        when(gradeRepository.existsByStudent_IdAndCourse_IdAndGradeValueIn(
+                eq(STUDENT_ID), eq(3L), any())).thenReturn(false);
 
         // When
         PrerequisiteNotMetException exception = assertThrows(PrerequisiteNotMetException.class,
