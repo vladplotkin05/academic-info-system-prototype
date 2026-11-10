@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16-bookworm
     container_name: ais-tuke-db
     environment:
       POSTGRES_DB: ais_tuke
@@ -18,7 +18,7 @@ services:
 
   backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
     container_name: ais-tuke-backend
     environment:
@@ -27,12 +27,24 @@ services:
       DB_NAME: ais_tuke
       DB_USERNAME: ais_user
       DB_PASSWORD: ais_password
+      SERVER_PORT: 8080
       SPRING_PROFILES_ACTIVE: local
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ais-tuke-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
 
 volumes:
   ais_tuke_pgdata:

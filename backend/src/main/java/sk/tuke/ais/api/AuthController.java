@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 import sk.tuke.ais.domain.Student;
 import sk.tuke.ais.repository.StudentRepository;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -23,7 +25,10 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        Student student = studentRepository.findByPersonalNumber(request.username()).orElse(null);
+        String login = request.resolvedLogin();
+        Student student = (login == null || login.isBlank())
+                ? null
+                : studentRepository.findByPersonalNumber(login).orElse(null);
         if (student == null || !passwordEncoder.matches(request.password(), student.getPassword())) {
             ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                     HttpStatus.UNAUTHORIZED, "Osobné číslo alebo heslo nie je správne.");
@@ -34,5 +39,10 @@ public class AuthController {
         String fullName = student.getFirstName() + " " + student.getLastName();
         return ResponseEntity.ok(new LoginResponse(
                 student.getId(), fullName, student.getPersonalNumber(), student.getRole().name()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout() {
+        return ResponseEntity.ok(Map.of("message", "Odhlásenie úspešné"));
     }
 }

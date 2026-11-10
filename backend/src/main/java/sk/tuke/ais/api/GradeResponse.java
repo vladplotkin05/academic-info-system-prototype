@@ -8,12 +8,13 @@ public record GradeResponse(
         String courseCode,
         String courseName,
         int credits,
+        Integer percentage,
         String gradeValue,
         String academicYear) {
 
     public static GradeResponse from(Grade grade) {
         return new GradeResponse(grade.getId(), grade.getCourse().getId(), grade.getCourse().getCode(),
-                grade.getCourse().getName(), grade.getCourse().getCredits(), grade.getGradeValue(),
+                grade.getCourse().getName(), grade.getCourse().getCredits(), grade.getPercentage(), grade.getGradeValue(),
                 grade.getAcademicYear());
     }
 }

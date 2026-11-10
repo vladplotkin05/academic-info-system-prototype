@@ -34,7 +34,7 @@ public class GradeService {
     }
 
     @Transactional
-    public GradeResponse upsertGrade(GradeRequest request) {
+    public GradeResponse grantGrade(GradeRequest request) {
         Student student = studentRepository.findById(request.studentId())
                 .orElseThrow(() -> new StudentNotFoundException(request.studentId()));
         Course course = courseRepository.findById(request.courseId())
@@ -46,9 +46,9 @@ public class GradeService {
                         request.studentId(), request.courseId()))
                 .orElse(null);
         if (grade == null) {
-            grade = gradeRepository.save(new Grade(student, course, request.gradeValue(), request.academicYear()));
+            grade = gradeRepository.save(new Grade(student, course, request.percentage(), request.academicYear()));
         } else {
-            grade.update(request.gradeValue(), request.academicYear());
+            grade.update(request.percentage(), request.academicYear());
         }
         return GradeResponse.from(grade);
     }

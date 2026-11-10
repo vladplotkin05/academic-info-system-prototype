@@ -36,11 +36,29 @@ public class Student {
     @Column(nullable = false, length = 20)
     private StudentRole role = StudentRole.STUDENT;
 
+    @Column(length = 255)
+    private String email;
+
+    @Column(length = 100)
+    private String titles;
+
+    @Column(name = "study_program_code", length = 30)
+    private String studyProgramCode = "INFORMATIKA-BC";
+
+    @Column(name = "study_year")
+    private Integer studyYear = 2;
+
+    @Column(name = "faculty_code", length = 20)
+    private String facultyCode = "FEI";
+
     public Student(String personalNumber, String firstName, String lastName, String password) {
         this.personalNumber = personalNumber;
         this.firstName = firstName;
         this.lastName = lastName;
         this.password = password;
         this.role = StudentRole.STUDENT;
+        this.studyProgramCode = "INFORMATIKA-BC";
+        this.studyYear = 2;
+        this.facultyCode = "FEI";
     }
 }

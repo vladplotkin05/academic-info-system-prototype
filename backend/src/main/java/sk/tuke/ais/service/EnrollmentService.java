@@ -16,7 +16,6 @@ import sk.tuke.ais.exception.AlreadyEnrolledException;
 import sk.tuke.ais.exception.CourseFullException;
 import sk.tuke.ais.exception.CourseNotFoundException;
 import sk.tuke.ais.exception.EnrollmentNotFoundException;
-import sk.tuke.ais.exception.PrerequisiteNotMetException;
 import sk.tuke.ais.exception.StudentNotFoundException;
 import sk.tuke.ais.repository.CourseRepository;
 import sk.tuke.ais.repository.EnrollmentRepository;
@@ -45,8 +44,6 @@ public class EnrollmentService {
     private final WaitlistRepository waitlistRepository;
     private final NotificationRepository notificationRepository;
 
-    private static final Set<String> PASSING_GRADES = Set.of("A", "B", "C", "D", "E");
-
     @Transactional(readOnly = true)
     public List<EnrolledCourseResponse> getEnrolledCourses(Long studentId) {
         if (!studentRepository.existsById(studentId)) {
@@ -61,37 +58,21 @@ public class EnrollmentService {
     @Transactional
     public EnrollmentResponse enrollStudent(Long studentId, Long courseId) {
 
-        // 1. Existencia entít. Predmet sa načíta so zámkom (FOR UPDATE), ktorý drží
-        //    do konca transakcie. Všetky ďalšie kontroly sú preto bezpečné voči súbehu.
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new StudentNotFoundException(studentId));
         Course course = courseRepository.findByIdForUpdate(courseId)
                 .orElseThrow(() -> new CourseNotFoundException(courseId));
 
-        // 2. Duplicita: už zapísaný alebo už absolvovaný predmet.
+        // Ak je už aktívne zapísaný (ENROLLED), vrátime chybu; ak bol v stave COMPLETED, nahradíme záznam aktívnym zápisom
         enrollmentRepository
-                .findFirstByStudentIdAndCourseIdAndStatusIn(studentId, courseId, BLOCKING_STATUSES)
+                .findFirstByStudentIdAndCourseIdAndStatusIn(studentId, courseId, EnumSet.of(EnrollmentStatus.ENROLLED))
                 .ifPresent(existing -> {
                     throw new AlreadyEnrolledException(course.getCode(), existing.getStatus());
                 });
+        enrollmentRepository
+                .findFirstByStudentIdAndCourseIdAndStatusIn(studentId, courseId, EnumSet.of(EnrollmentStatus.COMPLETED))
+                .ifPresent(enrollmentRepository::delete);
 
-        // 3. Prerekvizity: vyžaduje sa aspoň jedna úspešná známka A–E z každého
-        //    povinného predmetu. FX ani chýbajúci záznam prerekvizitu nespĺňajú.
-        Set<Course> required = course.getPrerequisites();
-        if (!required.isEmpty()) {
-            List<String> missing = required.stream()
-                    .filter(prerequisite -> !gradeRepository.existsByStudent_IdAndCourse_IdAndGradeValueIn(
-                            studentId, prerequisite.getId(), PASSING_GRADES))
-                    .map(Course::getCode)
-                    .sorted()
-                    .toList();
-            if (!missing.isEmpty()) {
-                throw new PrerequisiteNotMetException(course.getCode(), missing);
-            }
-        }
-
-        // 4. Kapacita: kontroluje sa až posledná, aby študent bez splnených
-        //    prerekvizít nedostal zavádzajúcu správu, že je predmet plný.
         long occupied = enrollmentRepository.countByCourseIdAndStatus(courseId, EnrollmentStatus.ENROLLED);
         if (occupied >= course.getCapacity()) {
             throw new CourseFullException(course.getCode(), course.getCapacity());

@@ -3,9 +3,9 @@ spring:
     name: ais-tuke-backend
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/ais_tuke
-    username: ais_user
-    password: ais_password
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ais_tuke}
+    username: ${DB_USERNAME:ais_user}
+    password: ${DB_PASSWORD:ais_password}
     driver-class-name: org.postgresql.Driver
     hikari:
       # Konzervatívne defaulty pre HikariCP pool, prispôsobiť podľa záťaže
@@ -16,9 +16,8 @@ spring:
 
   jpa:
     hibernate:
-      # Flyway riadi schému -> Hibernate ju len validuje, nikdy negeneruje.
-      # Toto je kľúčové: ddl-auto: update/create je v produkcii zakázané.
-      ddl-auto: create-drop
+      # Flyway riadi schému -> Hibernate ju validuje/aktualizuje pre nové polia.
+      ddl-auto: update
     open-in-view: false
     properties:
       hibernate:

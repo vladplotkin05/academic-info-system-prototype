@@ -34,7 +34,7 @@ public class GradeController {
     @PostMapping
     @ResponseStatus(HttpStatus.OK)
     public GradeResponse upsertGrade(@Valid @RequestBody GradeRequest request) {
-        return gradeService.upsertGrade(request);
+        return gradeService.grantGrade(request);
     }
 
     @GetMapping(value = "/{studentId}/export-pdf", produces = MediaType.APPLICATION_PDF_VALUE)

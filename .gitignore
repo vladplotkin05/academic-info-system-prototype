@@ -1,0 +1,12 @@
+# Generated build outputs
+target/
+backend/target/
+frontend/dist/
+frontend/node_modules/
+
+# IDE and local config
+.idea/
+*.iml
+.DS_Store
+.env
+.env.local

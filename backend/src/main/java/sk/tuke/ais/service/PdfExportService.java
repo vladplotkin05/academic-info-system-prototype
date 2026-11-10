@@ -81,7 +81,7 @@ public class PdfExportService {
                 for (Grade grade : grades) {
                     addCell(table, grade.getCourse().getName(), bodyFont, Color.WHITE);
                     addCell(table, grade.getCourse().getCredits() + " ECTS", bodyFont, LIGHT_GRAY);
-                    addCell(table, grade.getGradeValue(), bodyFont, LIGHT_BLUE);
+                    addCell(table, grade.getPercentage() + " % (" + grade.getGradeValue() + ")", bodyFont, LIGHT_BLUE);
                     addCell(table, grade.getAcademicYear(), bodyFont, Color.WHITE);
                 }
                 if (grades.isEmpty()) {
