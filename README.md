@@ -35,7 +35,7 @@ ais-tuke-backend/
 │   └── requirements.md       # Kompletná doménová analýza, procesy UC-1 až UC-3, architektúra a rozpočet
 ├── infra/
 │   └── nginx-gateway.conf    # Infraštruktúrna konfigurácia pre reverse-proxy
-└── docker-compose.yml        # Orchestrácia celého stacku (PostgreSQL + Backend + Frontend)
+└── compose.yaml              # Orchestrácia celého stacku pre Coolify / Docker Compose (PostgreSQL + Backend + Frontend)
 ```
 
 ---

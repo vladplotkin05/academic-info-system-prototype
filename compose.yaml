@@ -1,36 +1,31 @@
 services:
   db:
     image: postgres:16-bookworm
-    container_name: ais-tuke-db
     environment:
-      POSTGRES_DB: ais_tuke
-      POSTGRES_USER: ais_user
-      POSTGRES_PASSWORD: ais_password
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${DB_NAME:-ais_tuke}
+      POSTGRES_USER: ${DB_USERNAME:-ais_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ais_password}
     volumes:
       - ais_tuke_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ais_user -d ais_tuke"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: ais-tuke-backend
     environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ais_tuke
-      DB_USERNAME: ais_user
-      DB_PASSWORD: ais_password
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-ais_tuke}
+      DB_USERNAME: ${DB_USERNAME:-ais_user}
+      DB_PASSWORD: ${DB_PASSWORD:-ais_password}
       SERVER_PORT: 8080
-      SPRING_PROFILES_ACTIVE: local
-    ports:
-      - "8080:8080"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
     depends_on:
       db:
         condition: service_healthy
@@ -40,11 +35,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: ais-tuke-frontend
-    ports:
-      - "3000:80"
     depends_on:
       - backend
+    restart: unless-stopped
 
 volumes:
   ais_tuke_pgdata:

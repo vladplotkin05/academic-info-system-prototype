@@ -1,5 +1,0 @@
-ALTER TABLE students
-    ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'STUDENT';
-
-ALTER TABLE students
-    ADD CONSTRAINT ck_students_role CHECK (role IN ('STUDENT', 'ADMIN'));

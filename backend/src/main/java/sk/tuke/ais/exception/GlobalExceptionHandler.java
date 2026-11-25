@@ -11,7 +11,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * Dedí ResponseEntityExceptionHandler, takže validáciu (@Valid), neplatné JSON telo
  * a typové chyby už mapuje Spring na ProblemDetail (400). My dopĺňame doménové chyby.
  */
-@RestControllerAdvice
+@RestControllerAdvice(basePackages = "sk.tuke.ais")
 @Slf4j
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 

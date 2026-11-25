@@ -3,10 +3,10 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
 COPY pom.xml .
-RUN mvn dependency:go-offline
+RUN mvn -B dependency:go-offline
 
 COPY src src
-RUN mvn clean package -Dmaven.test.skip=true
+RUN mvn -B clean package -Dmaven.test.skip=true
 
 
 # --- Runtime stage ---
