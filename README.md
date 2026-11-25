@@ -1,3 +1,9 @@
+---
+app-url: https://plotkin-ais.student.kpi.fei.tuke.sk
+---
+
+
+
 # AIS TUKE 2.0 — Akademický informačný systém
 
 Plnohodnotný modulárny Akademický informačný systém pre Technickú univerzitu v Košiciach (TUKE) postavený na **Java 21 / Spring Boot 3 / PostgreSQL 16** a samostatnom SPA frontende **React 18 / TypeScript / Tailwind CSS (Vite)**.
