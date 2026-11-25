@@ -33,10 +33,12 @@ import {
   Exam,
   FinanceRecord,
   Grade,
+  GradeStudentOption,
   NotificationItem,
   OrganizationOverview,
   ScheduleUnit,
   SessionUser,
+  StudentRequestItem,
   Thesis,
   ThesisTopic,
 } from './types/ais';
@@ -46,6 +48,14 @@ import {
   ReportsModule,
   SurveyModule,
 } from './components/MaisPortalModules';
+import {
+  AssignmentsSubmissionsModule,
+  AttendanceModule,
+  ScholarshipAndVspModule,
+  StudentRequestsModule,
+  VirtualIsicCardModule,
+} from './components/MaisAdvancedFeatures';
+import { ThesisPortalModule } from './components/ThesisPortalModule';
 import { applyDomTranslation } from './i18n/autoTranslate';
 
 type TabKey =
@@ -75,6 +85,158 @@ const DEMO_ACCOUNTS = [
   { label: 'Študijná referentka (Mgr. Mária Kováčová)', number: 'REGISTRAR', pass: 'referent123', roleBadge: 'REGISTRAR' },
   { label: 'Administrátor CIT (Ing. AIS Administrátor)', number: 'ADMIN', pass: 'admin123', roleBadge: 'ADMIN' },
 ];
+
+type TeacherStudentOption = GradeStudentOption;
+
+/** Samostatný komponent hodín, aby sa celý App neprekresľoval každú sekundu (neblokuje <select>). */
+const LiveClock: React.FC<{ className?: string }> = ({ className }) => {
+  const [clock, setClock] = useState<string>('');
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setClock(
+        `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(
+          d.getMinutes()
+        ).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+      );
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div data-no-translate="true" className={className}>
+      {clock}
+    </div>
+  );
+};
+
+/** Dynamický popis štúdia alebo pracoviska v hornej lište pre každého používateľa a rolu. */
+const getUserHeaderIdentity = (
+  u: SessionUser,
+  sheetsList: EnrollmentSheet[]
+): { badgeText: string; portalSubtitle: string; colorClass: string } => {
+  if (u.role === 'TEACHER') {
+    return {
+      badgeText: 'KPI FEI TUKE • Vyučujúci / Garant predmetov',
+      portalSubtitle: 'VYUČUJÚCI / PEDAGÓG',
+      colorClass: 'text-amber-300',
+    };
+  }
+  if (u.role === 'REGISTRAR') {
+    return {
+      badgeText: 'Študijné oddelenie FEI • Študijná referentka',
+      portalSubtitle: 'ŠTUDIJNÉ ODDELENIE',
+      colorClass: 'text-sky-300',
+    };
+  }
+  if (u.role === 'UBYTOVACKA') {
+    return {
+      badgeText: 'ŠDaJ Jedlíkova 9 • Referát ubytovania',
+      portalSubtitle: 'SPRÁVA UBYTOVANIA ŠDaJ',
+      colorClass: 'text-purple-300',
+    };
+  }
+  if (u.role === 'ADMIN') {
+    return {
+      badgeText: 'ÚVT / CIT TUKE • Systémový administrátor MAIS',
+      portalSubtitle: 'ADMINISTRÁTOR SYSTÉMU',
+      colorClass: 'text-rose-300',
+    };
+  }
+
+  // Pre rolu STUDENT zistíme reálny študijný program, fakultu, ročník a stupeň
+  const ownSheet = sheetsList.find(
+    (s) => s.studentId === u.studentId || s.personalNumber === u.personalNumber
+  );
+
+  let progCode = u.studyProgramCode || ownSheet?.studyProgramCode || '';
+  let facCode = u.facultyCode || ownSheet?.facultyCode || 'FEI';
+  let year = u.studyYear || (ownSheet as any)?.studyYear || 0;
+
+  // Fallback pre staršie uložené session v prehliadači podľa osobného čísla
+  if (!progCode || (u.personalNumber === '123456' && progCode === 'INFORMATIKA-ING' && year <= 1)) {
+    if (u.personalNumber === '123456') {
+      progCode = 'UI-ING';
+      year = 2;
+      facCode = 'FEI';
+    } else if (u.personalNumber === 'AIS2026002') {
+      progCode = 'KYBERBEZPECNOST-BC';
+      year = 3;
+      facCode = 'FEI';
+    } else {
+      progCode = progCode || 'INFORMATIKA-ING';
+      year = year || 1;
+    }
+  }
+  if (!year || year < 1) year = 1;
+
+  const upper = progCode.toUpperCase();
+  let progLabel = 'Informatika';
+  let degreeLabel = upper.endsWith('-BC') ? 'Bc.' : 'Ing.';
+  if (upper.includes('KYBER')) {
+    progLabel = 'Kybernetická bezpečnosť';
+    degreeLabel = upper.includes('ING') ? 'Ing.' : 'Bc.';
+  } else if (upper.startsWith('UI')) {
+    progLabel = 'Umelá inteligencia';
+    degreeLabel = 'Ing.';
+  } else if (upper.includes('INFORMATIKA')) {
+    progLabel = 'Informatika';
+  } else if (progCode) {
+    progLabel = progCode;
+  }
+
+  return {
+    badgeText: `${progLabel} / ${facCode} / ${year}. rok (${degreeLabel})`,
+    portalSubtitle: 'ŠTUDENT',
+    colorClass: 'text-emerald-400',
+  };
+};
+
+/** Podrobné informácie a povinné pomôcky ku každému skúškovému termínu. */
+const resolveExamDetails = (ex: Exam, coursesList: Course[]) => {
+  const course = coursesList.find((c) => c.id === ex.courseId || c.code === ex.courseCode);
+  const code = (ex.courseCode || '').toUpperCase();
+  const examiner = ex.examinerName || course?.teacherName || 'doc. Ing. Peter Skúšobný, PhD.';
+
+  let examForm = ex.examForm || 'Písomný test + praktická časť na PC (120 min.)';
+  if (!ex.examForm) {
+    if (code === 'ATIK1' || code === 'BIAKS' || code === 'TT') {
+      examForm = 'Písomná skúška na papier A4 + ústna obhajoba (90 min.)';
+    } else if (code === 'TP' || code === 'DP_2') {
+      examForm = 'Obhajoba semestrálneho projektu + teoretické otázky (90 min.)';
+    } else if (code === 'PSI') {
+      examForm = 'Písomná a architektonická prípadová štúdia (90 min.)';
+    }
+  }
+
+  let extraItem = 'Prihlasovacie údaje do siete TUKE / GitLab FEI (praktická časť)';
+  if (code === 'PSI') {
+    extraItem = 'Rysovacie pomôcky / pravítko pre návrh UML a ER diagramov';
+  } else if (code === 'DI' || code === 'ATIK1' || code === 'BIAKS' || code === 'KRYPTO') {
+    extraItem = 'Neprogramovateľná vedecká kalkulačka (bez textovej pamäte)';
+  }
+
+  const requiredItems =
+    ex.requiredItems && ex.requiredItems.length > 0
+      ? ex.requiredItems
+      : [
+          'Platný preukaz študenta ISIC (alebo OP) na kontrolu totožnosti',
+          '2× modré alebo čierne guľôčkové pero (nie ceruzka)',
+          'Čisté papiere formátu A4 na výpočty a náčrty (3 – 4 hárky)',
+          extraItem,
+        ];
+
+  return { examiner, examForm, requiredItems };
+};
+
+/** Hodnotenie zobrazené vo formulári: zápočet 0–40 b., skúška 0–60 b. */
+const gradeBreakdownOf = (g: Grade): { zap: number | null; sku: number | null; zapOnly: boolean } => {
+  if (g.zapocetPoints !== undefined && g.zapocetPoints !== null) {
+    return { zap: g.zapocetPoints, sku: g.zapocetOnly ? null : g.skuskaPoints ?? null, zapOnly: !!g.zapocetOnly };
+  }
+  return { zap: null, sku: null, zapOnly: false };
+};
 
 const TUKE_FACULTY_LINKS = [
   { code: 'TUKE', title: 'Technická univerzita v Košiciach' },
@@ -179,14 +341,14 @@ const I18N: Record<LangKey, Record<string, string>> = {
   UA: {
     uvod: 'Головна',
     ubytovanie: 'Гуртожиток',
-    zapis: 'Запис предметів',
+    zapis: 'Запис',
     terminy: 'Екзамени',
-    studium: 'Навчання та оцінки',
+    studium: 'Навчання',
     rozvrh: 'Розклад',
     anketa: 'Анкета',
-    zaverecna_praca: 'Дипломна робота',
-    tlacove_zostavy: 'Документи та PDF',
-    spravy_ludia: 'Університет і люди',
+    zaverecna_praca: 'Дипломна',
+    tlacove_zostavy: 'Документи',
+    spravy_ludia: 'Новини і люди',
     eschranka: 'Е-скринька',
     profil: 'Мій профіль',
     lastLogin: 'Останній вхід',
@@ -244,7 +406,6 @@ export function App() {
   const [sortBy, setSortBy] = useState<SortKey>('TYPE_ASC');
   const [selectedFacultyBanner, setSelectedFacultyBanner] = useState<string>('FEI');
   const [lang, setLang] = useState<LangKey>('SK');
-  const [nowStr, setNowStr] = useState<string>('');
 
   // Login form state
   const [personalNumber, setPersonalNumber] = useState('AIS2026001');
@@ -269,6 +430,7 @@ export function App() {
   const [surveys, setSurveys] = useState<CourseSurvey[]>([]);
   const [financeRecords, setFinanceRecords] = useState<FinanceRecord[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [studentRequests, setStudentRequests] = useState<StudentRequestItem[]>([]);
 
   // Interactive states for Zápis do rozvrhu, Online zápis & Profil
   const [selectedLabGroups, setSelectedLabGroups] = useState<Record<number, 'A' | 'B' | 'C'>>({});
@@ -279,7 +441,10 @@ export function App() {
   const [profilePersonalEmail, setProfilePersonalEmail] = useState('jan.novak.demo@example.sk');
   const [profileIban, setProfileIban] = useState('SK8975000000004012345678');
   const [profileAddress, setProfileAddress] = useState('ŠD Jedlíkova 9, Blok A / 605, 040 01 Košice');
-  const [profileSubTab, setProfileSubTab] = useState<'osobne' | 'bankove'>('osobne');
+  const [profileSubTab, setProfileSubTab] = useState<'osobne' | 'bankove' | 'isic'>('osobne');
+  const [studiumSubTab, setStudiumSubTab] = useState<
+    'hodnotenia' | 'dochadzka' | 'stipendium' | 'zadania' | 'ziadosti'
+  >('hodnotenia');
   const [consentAlumni, setConsentAlumni] = useState(true);
   const [consentOffers, setConsentOffers] = useState(false);
   const [representativeName, setRepresentativeName] = useState('');
@@ -287,10 +452,24 @@ export function App() {
   // Feedback banner
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Forms for teacher/registrar
+  // Forms for teacher/registrar (Výber študenta podľa mena + Zápočet & Skúška)
   const [gradeStudentId, setGradeStudentId] = useState(1);
+  const [studentNameSearch, setStudentNameSearch] = useState('');
   const [gradeCourseId, setGradeCourseId] = useState(1);
-  const [gradePoints, setGradePoints] = useState(86);
+  const [zapocetPoints, setZapocetPoints] = useState(34);
+  const [skuskaPoints, setSkuskaPoints] = useState(52);
+  const [zapocetOnlyMode, setZapocetOnlyMode] = useState(false);
+  const [teacherStudents, setTeacherStudents] = useState<TeacherStudentOption[]>([]);
+  const [gradeSaving, setGradeSaving] = useState(false);
+  const [newExamCourseId, setNewExamCourseId] = useState(1);
+  const [newExamDate, setNewExamDate] = useState('2027-01-28T09:00');
+  const [newExamRoom, setNewExamRoom] = useState('PK6 - Aula Maxima');
+  const [newExamCapacity, setNewExamCapacity] = useState(40);
+  const [newExamForm, setNewExamForm] = useState('Písomný test + praktická časť na PC (120 min.)');
+  const [newExamItems, setNewExamItems] = useState(
+    'Platný preukaz študenta ISIC (alebo OP) na kontrolu totožnosti, 2× modré alebo čierne guľôčkové pero (nie ceruzka), Čisté papiere formátu A4 na výpočty a náčrty (3 – 4 hárky)'
+  );
+  const [defenseGradeChoice, setDefenseGradeChoice] = useState<'A' | 'B' | 'C' | 'D' | 'E' | 'FX'>('A');
 
   const [thesisAbstract, setThesisAbstract] = useState('');
   const [thesisKeywords, setThesisKeywords] = useState('distribuované systémy, mikroslužby, AIS, TUKE');
@@ -303,19 +482,29 @@ export function App() {
     setTimeout(() => setBanner(null), 5000);
   };
 
-  useEffect(() => {
-    const updateClock = () => {
-      const d = new Date();
-      setNowStr(
-        `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(
-          d.getMinutes()
-        ).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
-      );
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const syncFormWithCourseGrade = (targetCourseId: number, gradesList: Grade[], coursesList: Course[]) => {
+    const course = coursesList.find((c) => c.id === targetCourseId);
+    const existing = gradesList.find(
+      (g) => g.courseId === targetCourseId || (course && g.courseCode === course.code)
+    );
+    if (!existing) {
+      setZapocetPoints(32);
+      setSkuskaPoints(48);
+      setZapocetOnlyMode(false);
+      return;
+    }
+    const bd = gradeBreakdownOf(existing);
+    if (bd.zap !== null) {
+      setZapocetPoints(bd.zap);
+      setSkuskaPoints(bd.sku ?? 0);
+      setZapocetOnlyMode(bd.zapOnly);
+    } else {
+      const zap = Math.min(40, Math.round(existing.percentage * 0.4));
+      setZapocetPoints(zap);
+      setSkuskaPoints(Math.max(0, Math.min(60, existing.percentage - zap)));
+      setZapocetOnlyMode(false);
+    }
+  };
 
   const checkSession = async () => {
     try {
@@ -333,8 +522,19 @@ export function App() {
     }
   };
 
+  // Načíta známky vybraného študenta (pre vyučujúceho) priamo z backendu
+  const refreshTeacherGrades = async (studentId: number) => {
+    try {
+      const gList = await apiFetch<Grade[]>(`/api/grades/${studentId}`);
+      setGrades(gList);
+    } catch {
+      setGrades([]);
+    }
+  };
+
   const loadAllData = async (currentUser: SessionUser) => {
     try {
+      const isStaff = currentUser.role !== 'STUDENT';
       const [
         coursesData,
         enrolledCoursesData,
@@ -350,12 +550,15 @@ export function App() {
         surveysData,
         financeData,
         announcementsData,
+        requestsData,
       ] = await Promise.all([
-        apiFetch<Course[]>('/api/courses'),
+        apiFetch<Course[]>('/api/courses').catch(() => [] as Course[]),
         apiFetch<{ id?: number; courseId?: number }[]>(`/api/enrollments/${currentUser.studentId}/courses`).catch(() => []),
         apiFetch<ScheduleUnit[]>(`/api/enrollments/${currentUser.studentId}/timetable`).catch(() => []),
         apiFetch<Exam[]>(`/api/exams?studentId=${currentUser.studentId}`).catch(() => []),
-        apiFetch<Grade[]>(`/api/grades/${currentUser.studentId}`).catch(() => []),
+        isStaff
+          ? Promise.resolve([] as Grade[])
+          : apiFetch<Grade[]>(`/api/grades/${currentUser.studentId}`).catch(() => [] as Grade[]),
         apiFetch<EnrollmentSheet[]>('/api/enrollment-sheets').catch(() => []),
         apiFetch<ThesisTopic[]>('/api/theses/topics').catch(() => []),
         apiFetch<Thesis[]>('/api/theses').catch(() => []),
@@ -365,6 +568,9 @@ export function App() {
         apiFetch<CourseSurvey[]>('/api/portal/surveys').catch(() => []),
         apiFetch<FinanceRecord[]>(`/api/portal/finance?studentId=${currentUser.studentId}`).catch(() => []),
         apiFetch<AnnouncementItem[]>('/api/portal/announcements').catch(() => []),
+        apiFetch<StudentRequestItem[]>(
+          isStaff ? '/api/portal/requests' : `/api/portal/requests?studentId=${currentUser.studentId}`
+        ).catch(() => []),
       ]);
 
       setCourses(coursesData);
@@ -381,7 +587,10 @@ export function App() {
       setEnrolledIds(Array.from(new Set([...backendIds, ...localExtraIds])));
       setSchedule(scheduleData);
       setExams(examsData);
-      setGrades(gradesData);
+
+      if (!isStaff) {
+        setGrades(gradesData);
+      }
       setSheets(sheetsData);
       setTopics(topicsData);
       setTheses(thesesData);
@@ -391,9 +600,46 @@ export function App() {
       setSurveys(surveysData);
       setFinanceRecords(financeData);
       setAnnouncements(announcementsData);
+      setStudentRequests(requestsData);
 
+      let resolvedCourseId = gradeCourseId;
       if (coursesData.length > 0) {
-        setGradeCourseId(coursesData[0].id);
+        resolvedCourseId = coursesData.some((c) => c.id === gradeCourseId) ? gradeCourseId : coursesData[0].id;
+        setGradeCourseId(resolvedCourseId);
+        setNewExamCourseId((prev) => (coursesData.some((c) => c.id === prev) ? prev : coursesData[0].id));
+      }
+
+      // Vyučujúci / admin / referentka: reálny zoznam študentov z databázy (výber podľa mena)
+      if (isStaff) {
+        let studentList = await apiFetch<TeacherStudentOption[]>('/api/grades/students').catch(
+          () => [] as TeacherStudentOption[]
+        );
+        if (studentList.length === 0) {
+          const byId = new Map<number, TeacherStudentOption>();
+          for (const sh of sheetsData) {
+            if (sh.studentId && sh.studentName && !byId.has(sh.studentId)) {
+              byId.set(sh.studentId, {
+                studentId: sh.studentId,
+                fullName: sh.studentName,
+                personalNumber: sh.personalNumber || `#${sh.studentId}`,
+                program: `${sh.facultyCode || 'FEI'} — ${sh.studyProgramCode || ''}`,
+              });
+            }
+          }
+          studentList = Array.from(byId.values());
+        }
+        setTeacherStudents(studentList);
+        if (studentList.length > 0) {
+          const resolvedStudentId = studentList.some((s) => s.studentId === gradeStudentId)
+            ? gradeStudentId
+            : studentList[0].studentId;
+          setGradeStudentId(resolvedStudentId);
+          const staffGrades = await apiFetch<Grade[]>(`/api/grades/${resolvedStudentId}`).catch(
+            () => [] as Grade[]
+          );
+          setGrades(staffGrades);
+          syncFormWithCourseGrade(resolvedCourseId, staffGrades, coursesData);
+        }
       }
 
       if (currentUser.role === 'ADMIN' || currentUser.role === 'REGISTRAR') {
@@ -409,8 +655,26 @@ export function App() {
     checkSession();
   }, []);
 
+  const selectTeacherStudent = async (nextStudentId: number) => {
+    setGradeStudentId(nextStudentId);
+    try {
+      const gList = await apiFetch<Grade[]>(`/api/grades/${nextStudentId}`);
+      setGrades(gList);
+      syncFormWithCourseGrade(gradeCourseId, gList, courses);
+    } catch {
+      setGrades([]);
+      syncFormWithCourseGrade(gradeCourseId, [], courses);
+    }
+  };
+
+  const selectTeacherCourse = (nextCourseId: number) => {
+    setGradeCourseId(nextCourseId);
+    syncFormWithCourseGrade(nextCourseId, grades, courses);
+  };
+
   // Automatický preklad celého rozhrania pri prepnutí jazyka (SK / EN / UA) alebo zmene DOMu
   useEffect(() => {
+    document.documentElement.lang = lang === 'SK' ? 'sk' : lang === 'EN' ? 'en' : 'uk';
     const root = portalRootRef.current;
     if (!root) return;
     let isApplying = false;
@@ -429,7 +693,7 @@ export function App() {
     });
     observer.observe(root, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
-  }, [lang, activeTab, zapisSubTab, user]);
+  }, [lang, activeTab, zapisSubTab, studiumSubTab, profileSubTab, user]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -457,6 +721,8 @@ export function App() {
       setUser(finalUser);
       if (finalUser.role === 'UBYTOVACKA') {
         setActiveTab('ubytovanie');
+      } else if (finalUser.role === 'TEACHER' || finalUser.role === 'REGISTRAR') {
+        setActiveTab('studium');
       }
       await loadAllData(finalUser);
     } catch (err: any) {
@@ -647,24 +913,126 @@ export function App() {
     }
   };
 
+  const computeLetterGradeFromTotal = (
+    zapPts: number,
+    skuPts: number,
+    zapOnly: boolean
+  ): { total: number; grade: string } => {
+    const cleanZap = Math.max(0, Math.min(40, Math.round(zapPts)));
+    const cleanSku = Math.max(0, Math.min(60, Math.round(skuPts)));
+    if (zapOnly) {
+      return {
+        total: cleanZap,
+        grade: cleanZap >= 21 ? 'Z (Zápočet)' : 'FX (Bez zápočtu)',
+      };
+    }
+    const total = Math.max(0, Math.min(100, cleanZap + cleanSku));
+    if (cleanZap < 21 || total < 51) return { total, grade: 'FX' };
+    if (total >= 91) return { total, grade: 'A' };
+    if (total >= 81) return { total, grade: 'B' };
+    if (total >= 71) return { total, grade: 'C' };
+    if (total >= 61) return { total, grade: 'D' };
+    return { total, grade: 'E' };
+  };
+
+  const teacherStudentsList: TeacherStudentOption[] = teacherStudents;
+
+  const selectedTeacherStudent =
+    teacherStudentsList.find((s) => s.studentId === gradeStudentId) || teacherStudentsList[0];
+
   const handleAssignGrade = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || gradeSaving) return;
+    const selectedCourse = courses.find((c) => c.id === gradeCourseId) || courses[0];
+    if (!selectedCourse) {
+      notify('error', 'Nie je vybraný žiadny predmet na hodnotenie.');
+      return;
+    }
+    const targetStudentId = selectedTeacherStudent ? selectedTeacherStudent.studentId : gradeStudentId;
+    const cleanZap = Math.max(0, Math.min(40, Math.round(zapocetPoints)));
+    const cleanSku = Math.max(0, Math.min(60, Math.round(skuskaPoints)));
+    const { total, grade } = computeLetterGradeFromTotal(cleanZap, cleanSku, zapocetOnlyMode);
+
+    setGradeSaving(true);
     try {
-      await apiFetch('/api/grades', {
+      const savedGrade = await apiFetch<Grade>('/api/grades', {
         method: 'POST',
         body: JSON.stringify({
-          studentId: gradeStudentId,
-          courseId: gradeCourseId,
-          percentage: gradePoints,
+          studentId: targetStudentId,
+          courseId: selectedCourse.id,
+          percentage: total,
           academicYear: '2026/2027',
+          zapocetPoints: cleanZap,
+          skuskaPoints: zapocetOnlyMode ? null : cleanSku,
+          zapocetOnly: zapocetOnlyMode,
         }),
       });
-      notify('success', 'Hodnotenie bolo zapísané do výkazu a odoslané študentovi.');
-      await loadAllData(user);
+
+      // Okamžite aktualizujeme tabuľku hodnotení bez straty vybraného predmetu
+      setGrades((prev) => {
+        const exists = prev.some(
+          (g) => g.id === savedGrade.id || g.courseId === savedGrade.courseId || g.courseCode === savedGrade.courseCode
+        );
+        if (exists) {
+          return prev.map((g) =>
+            g.id === savedGrade.id || g.courseId === savedGrade.courseId || g.courseCode === savedGrade.courseCode
+              ? savedGrade
+              : g
+          );
+        }
+        return [savedGrade, ...prev];
+      });
+      await refreshTeacherGrades(targetStudentId);
+
+      const studentLabel = selectedTeacherStudent
+        ? `${selectedTeacherStudent.fullName} (${selectedTeacherStudent.personalNumber})`
+        : `ID #${targetStudentId}`;
+
+      if (zapocetOnlyMode) {
+        notify(
+          'success',
+          `Zápočet (${cleanZap}/40 b. — ${grade}) z predmetu ${selectedCourse.code} bol uložený pre študenta ${studentLabel}.`
+        );
+      } else {
+        notify(
+          'success',
+          `Hodnotenie z predmetu ${selectedCourse.code} (Zápočet: ${cleanZap} b. + Skúška: ${cleanSku} b. = ${total} %, známka ${savedGrade.gradeValue || grade}) bolo uložené pre študenta ${studentLabel}.`
+        );
+      }
     } catch (err: any) {
-      notify('error', err.message);
+      notify('error', err.message || 'Nepodarilo sa uložiť hodnotenie do databázy.');
+    } finally {
+      setGradeSaving(false);
     }
+  };
+
+  const handleCreateExamTerm = (e: React.FormEvent) => {
+    e.preventDefault();
+    const selectedCourse = courses.find((c) => c.id === newExamCourseId) || courses[0];
+    if (!selectedCourse) return;
+    const parsedItems = newExamItems
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const newTerm: Exam = {
+      id: Date.now(),
+      courseId: selectedCourse.id,
+      courseCode: selectedCourse.code,
+      courseName: selectedCourse.name,
+      dateTime: newExamDate || '2027-01-22T09:00:00',
+      room: newExamRoom || 'PK6-PC1',
+      capacity: newExamCapacity || 25,
+      occupiedPlaces: 0,
+      enrolled: false,
+      examForm: newExamForm || 'Písomný test + praktická časť na PC (120 min.)',
+      examinerName: user?.fullName || selectedCourse.teacherName,
+      requiredItems: parsedItems.length > 0 ? parsedItems : undefined,
+    };
+    setExams((prev) => [newTerm, ...prev]);
+    notify(
+      'success',
+      `Nový skúškový termín pre predmet ${selectedCourse.code} (${newTerm.room}) bol vypísaný aj s pokynmi pre študentov.`
+    );
   };
 
   const handleApplyForTopic = async (topicId: number) => {
@@ -706,13 +1074,13 @@ export function App() {
       await apiFetch(`/api/theses/${thesisId}/defense`, {
         method: 'POST',
         body: JSON.stringify({
-          finalGrade: 'A',
+          finalGrade: defenseGradeChoice,
           defenseDate: '15.06.2027 09:00',
           defenseRoom: 'PK6-A412',
           actorName: user.fullName,
         }),
       });
-      notify('success', 'Výsledok obhajoby záverečnej práce (známka A) bol zapísaný.');
+      notify('success', `Výsledok obhajoby záverečnej práce (známka ${defenseGradeChoice}) bol zapísaný.`);
       await loadAllData(user);
     } catch (err: any) {
       notify('error', err.message);
@@ -746,7 +1114,7 @@ export function App() {
               <div className="text-slate-400 text-xs">Technická univerzita v Košiciach (TUKE)</div>
             </div>
           </div>
-          <div className="hidden sm:block text-right font-mono text-xs text-blue-400">{nowStr}</div>
+          <LiveClock className="hidden sm:block text-right font-mono text-xs text-blue-400" />
         </div>
 
         <div className="max-w-4xl w-full mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 border border-slate-700">
@@ -927,10 +1295,12 @@ export function App() {
     { key: 'profil', label: tr('profil') },
   ];
 
+  const headerIdentity = getUserHeaderIdentity(user, sheets);
+
   return (
     <div ref={portalRootRef} className="min-h-screen flex flex-col bg-slate-100 text-slate-800">
       {/* 1. HORNÁ TMAVÁ STATUS LIŠTA */}
-      <div className="bg-slate-950 text-slate-300 text-[11px] px-4 py-1.5 border-b border-slate-800">
+      <div className="no-print bg-slate-950 text-slate-300 text-[11px] px-4 py-1.5 border-b border-slate-800">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div>
             {tr('lastLogin')}: <strong className="text-white">6. 11. 2026, 20:40</strong> • {tr('loggedUser')}:{' '}
@@ -940,9 +1310,17 @@ export function App() {
             [{user.role}]
           </div>
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-              <GraduationCap className="w-3.5 h-3.5" />
-              Informatika / FEI / 1.rok (Ing.)
+            <span className={`flex items-center gap-1.5 ${headerIdentity.colorClass} font-semibold`}>
+              {user.role === 'STUDENT' ? (
+                <GraduationCap className="w-3.5 h-3.5" />
+              ) : user.role === 'TEACHER' ? (
+                <Award className="w-3.5 h-3.5" />
+              ) : user.role === 'UBYTOVACKA' ? (
+                <Building2 className="w-3.5 h-3.5" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              )}
+              {headerIdentity.badgeText}
             </span>
             <button
               onClick={() => setActiveTab('profil')}
@@ -975,7 +1353,7 @@ export function App() {
                 MAIS <span className="text-blue-400">TUKE</span>
               </div>
               <div className="text-xs font-extrabold tracking-widest uppercase text-slate-300 mt-0.5">
-                {user.role === 'STUDENT' ? 'ŠTUDENT' : user.role}
+                {headerIdentity.portalSubtitle}
               </div>
             </div>
           </div>
@@ -1058,16 +1436,16 @@ export function App() {
           </div>
         </div>
 
-        {/* 3. MODRÁ NAVIGAČNÁ LIŠTA MAIS */}
+        {/* 3. MODRÁ NAVIGAČNÁ LIŠTA MAIS (bez vodorovného posuvníka pri akomkoľvek preklade) */}
         <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 border-t border-blue-400/30 shadow-inner">
-          <div className="max-w-7xl mx-auto px-4 flex items-center overflow-x-auto no-scrollbar">
+          <div className="max-w-7xl mx-auto px-2 sm:px-4 flex flex-wrap items-center">
             {MAIS_TABS.map((t) => {
               const active = activeTab === t.key;
               return (
                 <button
                   key={t.key}
                   onClick={() => setActiveTab(t.key)}
-                  className={`px-3.5 py-2.5 text-xs font-extrabold whitespace-nowrap transition border-r border-blue-500/30 ${
+                  className={`px-2.5 lg:px-3 py-2.5 text-[11.5px] font-extrabold whitespace-nowrap transition border-r border-blue-500/30 ${
                     active ? 'bg-slate-900 text-white shadow-inner' : 'text-white hover:bg-white/15'
                   }`}
                 >
@@ -1105,7 +1483,7 @@ export function App() {
                 {tr('profil')}
               </button>
             </div>
-            <div className="font-mono font-bold tracking-wide text-blue-300">{nowStr}</div>
+            <LiveClock className="font-mono font-bold tracking-wide text-blue-300" />
           </div>
         </div>
       </header>
@@ -1987,69 +2365,203 @@ export function App() {
         {/* -------------------------------------------------- */}
         {activeTab === 'studium' && (
           <div className="space-y-6">
-            {sheets.map((sheet) => (
-              <div key={sheet.id} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-bold">
-                        Zápisný list #{sheet.id}
-                      </span>
-                      <span className="font-bold text-base text-slate-900">
-                        {sheet.studentName} ({sheet.personalNumber})
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                        {sheet.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Fakulta: <strong>{sheet.facultyCode}</strong> • Program: <strong>{sheet.studyProgramCode}</strong>{' '}
-                      • Ak. rok: <strong>{sheet.academicYear}</strong> • Zapísané kredity:{' '}
-                      <strong>{sheet.plannedCredits} ECTS</strong> • VŠP:{' '}
-                      <strong>{sheet.weightedStudyAverage.toFixed(2)}</strong>
-                    </p>
-                  </div>
+            {/* Prepínač pod-modulov Štúdia: Známky / Dochádzka na cvičeniach / Kalkulačka štipendia & Graf VŠP */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStudiumSubTab('hodnotenia')}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+                  studiumSubTab === 'hodnotenia'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                1. Výkaz známok & Zápisný list (Zápočet / Skúška)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudiumSubTab('dochadzka')}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+                  studiumSubTab === 'dochadzka'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                2. Dochádzka na cvičeniach (1. – 13. týždeň)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudiumSubTab('stipendium')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                  studiumSubTab === 'stipendium'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                3. Kalkulačka štipendia & Graf VŠP
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudiumSubTab('zadania')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                  studiumSubTab === 'zadania'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                4. Odovzdávanie zadaní (Súbory)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudiumSubTab('ziadosti')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+                  studiumSubTab === 'ziadosti'
+                    ? 'bg-blue-700 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span>5. Žiadosti na študijné odd.</span>
+                {studentRequests.filter((r) => r.status === 'PODANA').length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
+                    {studentRequests.filter((r) => r.status === 'PODANA').length}
+                  </span>
+                )}
+              </button>
+            </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {user.role === 'STUDENT' && (
-                      <button
-                        onClick={handleSubmitSheetByStudent}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
-                      >
-                        Odoslať na študijné oddelenie
-                      </button>
-                    )}
-                    {(user.role === 'REGISTRAR' || user.role === 'ADMIN') && (
-                      <>
-                        <button
-                          onClick={() =>
-                            handleSheetDecision(sheet.id, 'APPROVE', 'Schválené študijným oddelením FEI TUKE')
-                          }
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
-                        >
-                          Schváliť ZL
-                        </button>
-                        <button
-                          onClick={() =>
-                            handleSheetDecision(sheet.id, 'RETURN', 'Vrátené na doplnenie povinne voliteľných predmetov')
-                          }
-                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold"
-                        >
-                          Vrátiť študentovi
-                        </button>
-                      </>
-                    )}
+            {studiumSubTab === 'dochadzka' && (
+              <AttendanceModule
+                user={user}
+                courses={courses}
+                enrolledIds={enrolledIds}
+                teacherStudents={teacherStudentsList}
+                selectedStudentId={gradeStudentId}
+                onSelectStudent={(sid) => selectTeacherStudent(sid)}
+                notify={notify}
+              />
+            )}
+
+            {studiumSubTab === 'stipendium' && (
+              <ScholarshipAndVspModule user={user} grades={grades} enrolledCourses={enrolledCoursesList} />
+            )}
+
+            {studiumSubTab === 'zadania' && (
+              <AssignmentsSubmissionsModule user={user} courses={courses} notify={notify} />
+            )}
+
+            {studiumSubTab === 'ziadosti' && (
+              <StudentRequestsModule
+                user={user}
+                requests={studentRequests}
+                onRefresh={() => loadAllData(user)}
+                notify={notify}
+              />
+            )}
+
+            {studiumSubTab === 'hodnotenia' && (
+              <>
+            {sheets
+              .filter((sheet) => {
+                if (user.role === 'STUDENT') {
+                  return sheet.studentId === user.studentId || sheet.personalNumber === user.personalNumber;
+                }
+                if (user.role === 'TEACHER') {
+                  return (
+                    sheet.studentId === gradeStudentId ||
+                    (selectedTeacherStudent && sheet.personalNumber === selectedTeacherStudent.personalNumber)
+                  );
+                }
+                return true;
+              })
+              .map((sheet) => {
+                const isOwnStudentSheet =
+                  user.role === 'STUDENT' &&
+                  (sheet.studentId === user.studentId || sheet.personalNumber === user.personalNumber);
+                return (
+                  <div key={sheet.id} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-bold">
+                            Zápisný list #{sheet.id}
+                          </span>
+                          <span className="font-bold text-base text-slate-900">
+                            {sheet.studentName} ({sheet.personalNumber})
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                            {sheet.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Fakulta: <strong>{sheet.facultyCode}</strong> • Program:{' '}
+                          <strong>{sheet.studyProgramCode}</strong> • Ak. rok: <strong>{sheet.academicYear}</strong> •
+                          Zapísané kredity: <strong>{sheet.plannedCredits} ECTS</strong> • VŠP:{' '}
+                          <strong>{sheet.weightedStudyAverage.toFixed(2)}</strong>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isOwnStudentSheet && sheet.status === 'SCHVALENY' && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4" /> Zápisný list je schválený študijným oddelením
+                          </span>
+                        )}
+                        {isOwnStudentSheet && sheet.status !== 'SCHVALENY' && (
+                          <button
+                            onClick={handleSubmitSheetByStudent}
+                            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
+                          >
+                            {sheet.status === 'ODOSLANY'
+                              ? 'Odoslané — čaká na kontrolu referentkou (aktualizovať)'
+                              : 'Odoslať na študijné oddelenie'}
+                          </button>
+                        )}
+                        {(user.role === 'REGISTRAR' || user.role === 'ADMIN') && (
+                          <>
+                            <button
+                              onClick={() =>
+                                handleSheetDecision(sheet.id, 'APPROVE', 'Schválené študijným oddelením FEI TUKE')
+                              }
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
+                            >
+                              Schváliť ZL
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleSheetDecision(
+                                  sheet.id,
+                                  'RETURN',
+                                  'Vrátené na doplnenie povinne voliteľných predmetov'
+                                )
+                              }
+                              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold"
+                            >
+                              Vrátiť študentovi
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-slate-900">Prehľad hodnotení a skúšok</h3>
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      Prehľad hodnotení a skúšok (Zápočet & Skúška)
+                    </h3>
+                    {(user.role === 'TEACHER' || user.role === 'ADMIN') && selectedTeacherStudent && (
+                      <p className="text-xs text-blue-700 font-semibold mt-0.5">
+                        Zobrazený výkaz študenta: <strong>{selectedTeacherStudent.fullName}</strong> (
+                        {selectedTeacherStudent.personalNumber} • {selectedTeacherStudent.program})
+                      </p>
+                    )}
+                  </div>
                   <a
-                    href={`/api/grades/${user.studentId}/export-pdf`}
+                    href={`/api/grades/${user.role === 'STUDENT' ? user.studentId : gradeStudentId}/export-pdf`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
@@ -2058,94 +2570,407 @@ export function App() {
                   </a>
                 </div>
 
+                {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 pb-2 border-b border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-500 mr-1">Rýchly výber študenta:</span>
+                    {teacherStudentsList.map((st) => (
+                      <button
+                        key={st.studentId}
+                        type="button"
+                        onClick={() => selectTeacherStudent(st.studentId)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                          gradeStudentId === st.studentId
+                            ? 'bg-blue-600 text-white shadow-sm'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {st.fullName}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500 uppercase">
-                        <th className="py-2.5 px-3">Kód</th>
-                        <th className="py-2.5 px-3">Predmet</th>
-                        <th className="py-2.5 px-3 text-center">Kredity</th>
-                        <th className="py-2.5 px-3 text-center">Body (%)</th>
-                        <th className="py-2.5 px-3 text-center">Výsledná známka</th>
-                        <th className="py-2.5 px-3">Akad. rok</th>
+                        <th className="py-2.5 px-2.5">Kód</th>
+                        <th className="py-2.5 px-2.5">Predmet</th>
+                        <th className="py-2.5 px-2 text-center">Kr.</th>
+                        <th className="py-2.5 px-2.5 text-center">Zápočet (max. 40 b.)</th>
+                        <th className="py-2.5 px-2.5 text-center">Skúška (max. 60 b.)</th>
+                        <th className="py-2.5 px-2.5 text-center">Spolu (%)</th>
+                        <th className="py-2.5 px-2.5 text-center">Výsledná známka</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {grades.map((g) => (
-                        <tr key={g.id}>
-                          <td className="py-2.5 px-3 font-mono font-bold text-blue-600">{g.courseCode}</td>
-                          <td className="py-2.5 px-3 font-semibold text-slate-900">{g.courseName}</td>
-                          <td className="py-2.5 px-3 text-center">{g.credits}</td>
-                          <td className="py-2.5 px-3 text-center font-bold">{g.percentage} %</td>
-                          <td className="py-2.5 px-3 text-center">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-md font-extrabold ${
-                                g.gradeValue === 'FX'
-                                  ? 'bg-red-100 text-red-700'
-                                  : 'bg-emerald-100 text-emerald-800'
-                              }`}
-                            >
-                              {g.gradeValue}
-                            </span>
+                      {grades.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-slate-400">
+                            Pre vybraného študenta zatiaľ nie sú zaevidované žiadne hodnotenia.
                           </td>
-                          <td className="py-2.5 px-3 text-slate-500">{g.academicYear}</td>
                         </tr>
-                      ))}
+                      ) : (
+                        grades.map((g) => {
+                          const bd = gradeBreakdownOf(g);
+                          const fallbackZap = Math.min(40, Math.round(g.percentage * 0.4));
+                          const fallbackSku = Math.max(0, Math.min(60, g.percentage - fallbackZap));
+                          const zapVal = bd.zap !== null ? bd.zap : fallbackZap;
+                          const skuVal = bd.zap !== null ? bd.sku : fallbackSku;
+                          const isZapOnly = bd.zapOnly || g.gradeValue === 'Z';
+                          const displayGrade = g.gradeValue === 'Z' ? 'Z (Zápočet)' : g.gradeValue;
+
+                          return (
+                            <tr
+                              key={g.id}
+                              onClick={() => {
+                                if (user.role === 'TEACHER' || user.role === 'ADMIN') {
+                                  const foundCourse = courses.find(
+                                    (c) => c.id === g.courseId || c.code === g.courseCode
+                                  );
+                                  if (foundCourse) setGradeCourseId(foundCourse.id);
+                                  setZapocetPoints(zapVal);
+                                  setSkuskaPoints(skuVal ?? 0);
+                                  setZapocetOnlyMode(isZapOnly);
+                                }
+                              }}
+                              className={
+                                user.role === 'TEACHER' || user.role === 'ADMIN'
+                                  ? 'hover:bg-blue-50/60 cursor-pointer transition'
+                                  : ''
+                              }
+                            >
+                              <td className="py-2.5 px-2.5 font-mono font-bold text-blue-600">{g.courseCode}</td>
+                              <td className="py-2.5 px-2.5 font-semibold text-slate-900">{g.courseName}</td>
+                              <td className="py-2.5 px-2 text-center">{g.credits}</td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded font-bold ${
+                                    zapVal >= 21
+                                      ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                      : 'bg-red-50 text-red-700 border border-red-200'
+                                  }`}
+                                >
+                                  {zapVal} / 40 b.
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {isZapOnly || skuVal === null ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                                    Pred skúškou
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                                    {skuVal} / 60 b.
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center font-extrabold text-slate-900">
+                                {isZapOnly ? `${zapVal} b.` : `${g.percentage} %`}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-md font-extrabold ${
+                                    displayGrade.startsWith('FX')
+                                      ? 'bg-red-100 text-red-700'
+                                      : displayGrade.startsWith('Z')
+                                      ? 'bg-blue-100 text-blue-800'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
+                                >
+                                  {displayGrade}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
+                {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
+                  <p className="text-[11px] text-slate-500">
+                    Tip pre vyučujúceho: Kliknutím na riadok v tabuľke načítate predmet a body študenta priamo do
+                    formulára vpravo (napr. pre dopísanie skúšky k udelenému zápočtu).
+                  </p>
+                )}
               </div>
 
-              {/* Pre TEACHER / ADMIN: Formulár na zápis známok; Pre STUDENT: Štatistika štúdia */}
-              <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              {/* Pre TEACHER / ADMIN: Formulár na zápis zápočtu a skúšky podľa mena študenta; Pre STUDENT: Štatistika štúdia */}
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                 {user.role === 'TEACHER' || user.role === 'ADMIN' ? (
-                  <>
-                    <h3 className="text-base font-bold text-slate-900">Zápis hodnotenia do výkazu (Vyučujúci)</h3>
-                    <form onSubmit={handleAssignGrade} className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">ID študenta</label>
-                        <input
-                          type="number"
-                          value={gradeStudentId}
-                          onChange={(e) => setGradeStudentId(Number(e.target.value))}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Predmet</label>
-                        <select
-                          value={gradeCourseId}
-                          onChange={(e) => setGradeCourseId(Number(e.target.value))}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                        >
-                          {courses.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.code} — {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Súčet bodov (0 - 100 %)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={gradePoints}
-                          onChange={(e) => setGradePoints(Number(e.target.value))}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                          required
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
-                      >
-                        Zapísať známku do MAIS
-                      </button>
-                    </form>
-                  </>
+                  (() => {
+                    const filteredStudents = teacherStudentsList.filter((st) => {
+                      if (!studentNameSearch.trim()) return true;
+                      const q = studentNameSearch.toLowerCase();
+                      return (
+                        st.fullName.toLowerCase().includes(q) ||
+                        st.personalNumber.toLowerCase().includes(q) ||
+                        st.program.toLowerCase().includes(q)
+                      );
+                    });
+                    const preview = computeLetterGradeFromTotal(zapocetPoints, skuskaPoints, zapocetOnlyMode);
+
+                    return (
+                      <>
+                        <div className="border-b border-slate-100 pb-3">
+                          <h3 className="text-base font-bold text-slate-900">
+                            Zápis hodnotenia: Zápočet & Skúška (Vyučujúci)
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Vyberte študenta podľa mena a zadajte body za priebežné hodnotenie (zápočet) a skúšku.
+                          </p>
+                        </div>
+
+                        <form onSubmit={handleAssignGrade} className="space-y-3.5">
+                          {/* Výber študenta podľa mena (namiesto ID) */}
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">
+                              Meno a priezvisko študenta
+                            </label>
+                            <input
+                              type="text"
+                              value={studentNameSearch}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setStudentNameSearch(val);
+                                const firstMatch = teacherStudentsList.find(
+                                  (st) =>
+                                    st.fullName.toLowerCase().includes(val.toLowerCase()) ||
+                                    st.personalNumber.toLowerCase().includes(val.toLowerCase())
+                                );
+                                if (firstMatch && firstMatch.studentId !== gradeStudentId) {
+                                  selectTeacherStudent(firstMatch.studentId);
+                                }
+                              }}
+                              placeholder="Hľadať podľa mena (napr. Jana Uhliarová, Ján Novák...)"
+                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-slate-50 focus:bg-white"
+                            />
+                            <select
+                              value={String(gradeStudentId)}
+                              onChange={(e) => selectTeacherStudent(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-blue-50/40 text-xs font-bold text-slate-900"
+                            >
+                              {(filteredStudents.length > 0 ? filteredStudents : teacherStudentsList).map((st) => (
+                                <option key={st.studentId} value={String(st.studentId)}>
+                                  {st.fullName} ({st.personalNumber}) — {st.program}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* Výber predmetu (rozbaľovací zoznam + rýchle tlačidlá predmetov) */}
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">Hodnotený predmet</label>
+                            <select
+                              value={String(gradeCourseId)}
+                              onChange={(e) => selectTeacherCourse(Number(e.target.value))}
+                              className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-white text-xs font-semibold text-slate-900"
+                            >
+                              {courses.map((c) => (
+                                <option key={c.id} value={String(c.id)}>
+                                  {c.code} — {c.name} ({c.credits} ECTS)
+                                </option>
+                              ))}
+                            </select>
+                            <div className="pt-1">
+                              <div className="text-[11px] font-semibold text-slate-500 mb-1">
+                                Rýchly výber predmetu (kliknite):
+                              </div>
+                              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1 rounded-lg bg-slate-50 border border-slate-200">
+                                {courses.map((c) => {
+                                  const isSelected = c.id === gradeCourseId;
+                                  const existingGrade = grades.find(
+                                    (g) => g.courseId === c.id || g.courseCode === c.code
+                                  );
+                                  return (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      title={`${c.code} — ${c.name}`}
+                                      onClick={() => selectTeacherCourse(c.id)}
+                                      className={`px-2 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1 ${
+                                        isSelected
+                                          ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-300'
+                                          : existingGrade
+                                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100'
+                                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-blue-50'
+                                      }`}
+                                    >
+                                      <span>{c.code}</span>
+                                      {existingGrade && (
+                                        <span
+                                          className={`text-[10px] px-1 rounded ${
+                                            isSelected ? 'bg-white/25 text-white' : 'bg-emerald-200/80 text-emerald-900'
+                                          }`}
+                                        >
+                                          {existingGrade.gradeValue}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Prepínač režimu: Zápočet + Skúška vs. Len Zápočet */}
+                          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+                            <button
+                              type="button"
+                              onClick={() => setZapocetOnlyMode(false)}
+                              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                                !zapocetOnlyMode
+                                  ? 'bg-white text-blue-700 shadow-sm'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Zápočet + Skúška
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setZapocetOnlyMode(true)}
+                              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                                zapocetOnlyMode
+                                  ? 'bg-white text-blue-700 shadow-sm'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Zapísať len Zápočet
+                            </button>
+                          </div>
+
+                          {/* Body za zápočet (0 - 40 b.) */}
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-bold text-slate-800">
+                                1. Body za zápočet (0 – 40 b.)
+                              </label>
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                                  zapocetPoints >= 21
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-red-100 text-red-700'
+                                }`}
+                              >
+                                {zapocetPoints >= 21 ? 'Zápočet splnený (min. 21 b.)' : 'Pod hranicou zápočtu (< 21 b.)'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <input
+                                type="range"
+                                min={0}
+                                max={40}
+                                value={zapocetPoints}
+                                onChange={(e) => setZapocetPoints(Number(e.target.value))}
+                                className="flex-1 accent-blue-600"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                max={40}
+                                value={zapocetPoints}
+                                onChange={(e) =>
+                                  setZapocetPoints(Math.max(0, Math.min(40, Number(e.target.value))))
+                                }
+                                className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white"
+                                required
+                              />
+                            </div>
+                          </div>
+
+                          {/* Body za skúšku (0 - 60 b.) */}
+                          <div
+                            className={`p-3 rounded-xl border space-y-2 transition ${
+                              zapocetOnlyMode
+                                ? 'bg-slate-100/70 border-slate-200 opacity-60'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-bold text-slate-800">
+                                2. Body za skúšku (0 – 60 b.)
+                              </label>
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                {zapocetOnlyMode
+                                  ? 'Skúška sa doplní neskôr'
+                                  : `Záverečná skúška (${skuskaPoints}/60 b.)`}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <input
+                                type="range"
+                                min={0}
+                                max={60}
+                                disabled={zapocetOnlyMode}
+                                value={skuskaPoints}
+                                onChange={(e) => setSkuskaPoints(Number(e.target.value))}
+                                className="flex-1 accent-indigo-600"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                max={60}
+                                disabled={zapocetOnlyMode}
+                                value={skuskaPoints}
+                                onChange={(e) =>
+                                  setSkuskaPoints(Math.max(0, Math.min(60, Number(e.target.value))))
+                                }
+                                className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white"
+                                required={!zapocetOnlyMode}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Náhľad výsledného hodnotenia */}
+                          <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
+                            <div className="text-xs space-y-0.5">
+                              <div className="text-slate-600">
+                                Študent: <strong className="text-slate-900">{selectedTeacherStudent?.fullName}</strong>
+                              </div>
+                              <div className="text-slate-700 font-semibold">
+                                {zapocetOnlyMode ? (
+                                  <>Priebežné body za zápočet: <strong>{zapocetPoints} / 40 b.</strong></>
+                                ) : (
+                                  <>
+                                    Súčet bodov: <strong>{zapocetPoints} b.</strong> (zápočet) +{' '}
+                                    <strong>{skuskaPoints} b.</strong> (skúška) ={' '}
+                                    <strong>{preview.total} %</strong>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-[10px] uppercase font-bold text-slate-500">Výsledná známka</div>
+                              <span
+                                className={`inline-block mt-0.5 px-3 py-1 rounded-lg text-sm font-black ${
+                                  preview.grade.startsWith('FX')
+                                    ? 'bg-red-600 text-white'
+                                    : preview.grade.startsWith('Z')
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-emerald-600 text-white'
+                                }`}
+                              >
+                                {preview.grade}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={gradeSaving}
+                            className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                          >
+                            {gradeSaving
+                              ? 'Ukladám hodnotenie...'
+                              : zapocetOnlyMode
+                              ? `Zapísať zápočet (${zapocetPoints}/40 b.) pre ${selectedTeacherStudent?.fullName || ''}`
+                              : `Zapísať zápočet + skúšku (známka ${preview.grade}) pre ${selectedTeacherStudent?.fullName || ''}`}
+                          </button>
+                        </form>
+                      </>
+                    );
+                  })()
                 ) : (
                   <div className="space-y-4">
                     <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -2180,6 +3005,8 @@ export function App() {
                 )}
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -2215,6 +3042,18 @@ export function App() {
                       }`}
                     >
                       <span>•</span> Bankové spojenia a kontakty
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => setProfileSubTab('isic')}
+                      className={`w-full text-left px-3 py-2 rounded-lg font-bold transition flex items-center gap-2 ${
+                        profileSubTab === 'isic'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <span>•</span> Virtuálny preukaz ISIC / Strava
                     </button>
                   </li>
                 </ul>
@@ -2256,22 +3095,37 @@ export function App() {
                   </div>
                   <div>
                     <h1 className="text-2xl font-extrabold text-slate-900">
-                      {profileSubTab === 'osobne' ? 'Osobné nastavenia' : 'Bankové spojenia a úprava kontaktov'}
+                      {profileSubTab === 'osobne'
+                        ? 'Osobné nastavenia'
+                        : profileSubTab === 'isic'
+                        ? 'Virtuálny preukaz ISIC / ITIC & Stravovanie ŠDaJ'
+                        : 'Bankové spojenia a úprava kontaktov'}
                     </h1>
                     <p className="text-xs text-slate-500">
                       Evidencia osobných, identifikačných a študijných údajov v systéme MAIS TUKE (syntetické demo údaje)
                     </p>
                   </div>
                 </div>
-                <button
-                  onClick={() => setProfileSubTab(profileSubTab === 'osobne' ? 'bankove' : 'osobne')}
-                  className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs border border-blue-200 transition"
-                >
-                  {profileSubTab === 'osobne' ? 'Upraviť kontakty a IBAN →' : '← Späť na prehľad Osobné nastavenia'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => setProfileSubTab(profileSubTab === 'isic' ? 'osobne' : 'isic')}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    {profileSubTab === 'isic' ? '← Späť na Osobné údaje' : 'Virtuálna karta ISIC'}
+                  </button>
+                  <button
+                    onClick={() => setProfileSubTab(profileSubTab === 'osobne' ? 'bankove' : 'osobne')}
+                    className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs border border-blue-200 transition"
+                  >
+                    {profileSubTab === 'osobne' ? 'Upraviť kontakty a IBAN →' : '← Späť na prehľad Osobné nastavenia'}
+                  </button>
+                </div>
               </div>
 
-              {profileSubTab === 'osobne' ? (
+              {profileSubTab === 'isic' ? (
+                <VirtualIsicCardModule user={user} headerBadgeText={headerIdentity.badgeText} notify={notify} />
+              ) : profileSubTab === 'osobne' ? (
                 <div className="space-y-6">
                   {/* Hlavný blok: 2-stĺpcová tabuľka osobných údajov vľavo + Fotografia študenta vpravo */}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -2631,63 +3485,219 @@ export function App() {
         {/* TAB: TERMÍNY (Skúškové termíny)                    */}
         {/* -------------------------------------------------- */}
         {activeTab === 'terminy' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Vypísané skúškové termíny (ZS / LS 2026/2027)</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Prihlasovanie a odhlasovanie zo skúškových termínov s automatickou kontrolou kapacity miestnosti.
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Vypísané skúškové termíny (ZS / LS 2026/2027)</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Prihlasovanie a odhlasovanie zo skúškových termínov s automatickou kontrolou kapacity miestnosti.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-bold">
+                Skúškové obdobie TUKE • {exams.length} termínov
+              </span>
+            </div>
+
+            {/* Všeobecné pokyny ku skúškam */}
+            <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 space-y-1">
+              <div className="font-extrabold flex items-center gap-2 text-amber-900">
+                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                Pokyny a povinné vybavenie študenta na skúškový termín (TUKE):
+              </div>
+              <p className="text-amber-900/90 leading-relaxed">
+                Príchod pred miestnosť minimálne 15 minút pred začiatkom skúšky kvôli kontrole totožnosti (ISIC) a rozsadeniu. Prihlásenie/odhlásenie je možné najneskôr 24 hodín pred termínom.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {exams.map((ex) => (
-                <div
-                  key={ex.id}
-                  className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-4"
-                >
+            {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
+              <form
+                onSubmit={handleCreateExamTerm}
+                className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3"
+              >
+                <div className="text-xs font-extrabold text-blue-900 uppercase tracking-wide">
+                  Vypísať nový skúškový termín (Vyučujúci)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="px-2.5 py-0.5 rounded bg-blue-100 text-blue-800 text-xs font-bold">
-                        {ex.courseCode}
-                      </span>
-                      <span className="text-xs font-medium text-slate-500">
-                        Obsadenosť: <strong>{ex.occupiedPlaces}/{ex.capacity}</strong>
-                      </span>
-                    </div>
-                    <h3 className="font-bold text-slate-900">{ex.courseName}</h3>
-                    <div className="mt-2 text-xs text-slate-600 space-y-1">
-                      <div>Dátum a čas: <strong>{new Date(ex.dateTime).toLocaleString('sk-SK')}</strong></div>
-                      <div>Miestnosť: <strong>{ex.room}</strong></div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Predmet</label>
+                    <select
+                      value={String(newExamCourseId)}
+                      onChange={(e) => setNewExamCourseId(Number(e.target.value))}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                    >
+                      {courses.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.code} — {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Dátum a čas skúšky</label>
+                    <input
+                      type="datetime-local"
+                      value={newExamDate}
+                      onChange={(e) => setNewExamDate(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Miestnosť a kapacita</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newExamRoom}
+                        onChange={(e) => setNewExamRoom(e.target.value)}
+                        placeholder="PK6-PC1"
+                        className="w-2/3 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
+                        min={5}
+                        max={200}
+                        value={newExamCapacity}
+                        onChange={(e) => setNewExamCapacity(Number(e.target.value))}
+                        className="w-1/3 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white text-center"
+                      />
                     </div>
                   </div>
-
-                  <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between">
-                    {ex.enrolled ? (
-                      <>
-                        <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                          <CheckCircle2 className="w-4 h-4" /> Prihlásený na termín
-                        </span>
-                        <button
-                          onClick={() => handleExamUnregister(ex.id)}
-                          className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold"
-                        >
-                          Odhlásiť sa
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-xs text-slate-500">Voľný termín</span>
-                        <button
-                          onClick={() => handleExamRegister(ex.id)}
-                          className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
-                        >
-                          Prihlásiť sa na skúšku
-                        </button>
-                      </>
-                    )}
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      + Vypísať termín skúšky
+                    </button>
                   </div>
                 </div>
-              ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Forma skúšky</label>
+                    <input
+                      type="text"
+                      value={newExamForm}
+                      onChange={(e) => setNewExamForm(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Povinné pomôcky (oddelené čiarkou)
+                    </label>
+                    <input
+                      type="text"
+                      value={newExamItems}
+                      onChange={(e) => setNewExamItems(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {exams.map((ex) => {
+                const details = resolveExamDetails(ex, courses);
+                return (
+                  <div
+                    key={ex.id}
+                    className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-4 shadow-sm"
+                  >
+                    <div className="space-y-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-bold">
+                            {ex.courseCode}
+                          </span>
+                          <span className="text-xs font-medium text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+                            Obsadenosť: <strong>{ex.occupiedPlaces}/{ex.capacity}</strong>
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-base text-slate-900">{ex.courseName}</h3>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 bg-white p-3 rounded-lg border border-slate-200/80">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <span>
+                            Dátum a čas: <strong>{new Date(ex.dateTime).toLocaleString('sk-SK')}</strong>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <span>
+                            Miestnosť: <strong>{ex.room}</strong>
+                          </span>
+                        </div>
+                        <div className="sm:col-span-2 pt-1 border-t border-slate-100">
+                          <span className="text-slate-500">Skúšajúci:</span>{' '}
+                          <strong className="text-slate-900">{details.examiner}</strong>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-slate-500">Forma a trvanie:</span>{' '}
+                          <strong className="text-indigo-900">{details.examForm}</strong>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-slate-500">Podmienka účasti:</span>{' '}
+                          <span className="font-semibold text-emerald-800">
+                            Udelený zápočet v MAIS (min. 21 / 40 b.) • Max. 60 b. zo skúšky
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Čo si priniesť na skúšku */}
+                      <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200/80 space-y-1.5 text-xs">
+                        <div className="font-extrabold text-blue-950">
+                          Čo si priniesť na skúšku (povinné pomôcky):
+                        </div>
+                        <ul className="space-y-1 text-slate-800">
+                          {details.requiredItems.map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5">
+                              <span className="text-blue-600 font-black mt-0.5">•</span>
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="pt-1.5 mt-1 border-t border-blue-200/60 text-[11px] text-rose-800">
+                          <strong>Nepovolené:</strong> Mobilný telefón, smart hodinky, slúchadlá, vlastné ťaháky a AI nástroje (musia byť vypnuté v taške).
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between">
+                      {user.role === 'STUDENT' ? (
+                        ex.enrolled ? (
+                          <>
+                            <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                              <CheckCircle2 className="w-4 h-4" /> Prihlásený na termín
+                            </span>
+                            <button
+                              onClick={() => handleExamUnregister(ex.id)}
+                              className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold"
+                            >
+                              Odhlásiť sa
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-xs text-slate-500">Voľný termín</span>
+                            <button
+                              onClick={() => handleExamRegister(ex.id)}
+                              className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+                            >
+                              Prihlásiť sa na skúšku
+                            </button>
+                          </>
+                        )
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-500">
+                          Prihlásených študentov: <strong>{ex.occupiedPlaces}</strong> z {ex.capacity}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -2709,115 +3719,13 @@ export function App() {
         {/* TAB: ZÁVEREČNÁ PRÁCA (BP / DP / CRZP / Plagoff)    */}
         {/* -------------------------------------------------- */}
         {activeTab === 'zaverecna_praca' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-blue-600" />
-                Evidencia záverečnej práce a kontrola originality (CRZP / Plagoff)
-              </h2>
-
-              {theses.map((th) => (
-                <div key={th.id} className="p-5 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-bold">
-                        {th.thesisType}
-                      </span>
-                      <h3 className="font-bold text-base text-slate-900">{th.titleSk}</h3>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                      Stav: {th.status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
-                    <div>Študent: <strong>{th.studentName} ({th.studentPersonalNumber})</strong></div>
-                    <div>Vedúci práce: <strong>{th.supervisorName}</strong></div>
-                    <div>Oponent: <strong>{th.opponentName || 'doc. Ing. Milan Varga, PhD.'}</strong></div>
-                  </div>
-
-                  {th.crzpExternalId && (
-                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        Protokol CRZP: <strong>{th.crzpExternalId}</strong> • Výsledok kontroly originality (zhoda):{' '}
-                        <strong>{th.plagiarismScore}%</strong>
-                      </span>
-                      {th.finalGrade && (
-                        <span className="px-2.5 py-0.5 rounded bg-emerald-700 text-white font-bold">
-                          Výsledná známka obhajoby: {th.finalGrade}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
-                    <input
-                      type="text"
-                      value={thesisFile}
-                      onChange={(e) => setThesisFile(e.target.value)}
-                      placeholder="Názov PDF súboru práce"
-                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-                    />
-                    <input
-                      type="text"
-                      value={thesisKeywords}
-                      onChange={(e) => setThesisKeywords(e.target.value)}
-                      placeholder="Kľúčové slová"
-                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-                    />
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleSubmitThesisToCrzp(th.id)}
-                        className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
-                      >
-                        Odovzdať do CRZP
-                      </button>
-                      {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
-                        <button
-                          onClick={() => handleEvaluateThesis(th.id)}
-                          className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
-                        >
-                          Zapísať obhajobu (A)
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <h3 className="text-base font-bold text-slate-900">Vypísané témy záverečných prác (KPI FEI TUKE)</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {topics.map((tp) => (
-                  <div key={tp.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-3">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-xs font-bold">
-                          {tp.thesisType} • {tp.departmentCode}
-                        </span>
-                        <span className="text-xs font-bold text-slate-500">{tp.status}</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-slate-900">{tp.titleSk}</h4>
-                      <p className="text-xs text-slate-500 italic">{tp.titleEn}</p>
-                      <p className="text-xs text-slate-600 mt-2">{tp.description}</p>
-                    </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
-                      <span className="text-slate-600">Školiteľ: <strong>{tp.supervisorName}</strong></span>
-                      {(tp.status === 'ZVEREJNENA' || tp.status === 'VYPISANA') && (
-                        <button
-                          onClick={() => handleApplyForTopic(tp.id)}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                        >
-                          Prihlásiť sa na tému
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <ThesisPortalModule
+            user={user}
+            theses={theses}
+            topics={topics}
+            onRefresh={() => loadAllData(user)}
+            notify={notify}
+          />
         )}
 
         {/* -------------------------------------------------- */}
@@ -2891,7 +3799,9 @@ export function App() {
         {/* -------------------------------------------------- */}
         {activeTab === 'eschranka' && (
           <EschrankaFinanceModule
+            user={user}
             records={financeRecords}
+            studentRequests={studentRequests}
             onRefresh={() => loadAllData(user)}
             notify={notify}
           />

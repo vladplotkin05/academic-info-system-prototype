@@ -26,6 +26,11 @@ public class GradeController {
     private final GradeService gradeService;
     private final PdfExportService pdfExportService;
 
+    @GetMapping("/students")
+    public List<GradeStudentResponse> getGradeableStudents() {
+        return gradeService.getGradeableStudents();
+    }
+
     @GetMapping("/{studentId}")
     public List<GradeResponse> getStudentGrades(@PathVariable Long studentId) {
         return gradeService.getStudentGrades(studentId);

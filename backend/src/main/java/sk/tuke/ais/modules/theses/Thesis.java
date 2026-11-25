@@ -50,6 +50,21 @@ public class Thesis {
     @Column(name = "file_name", length = 255)
     private String fileName;
 
+    @Column(name = "pdf_data", columnDefinition = "bytea")
+    private byte[] pdfData;
+
+    @Column(name = "pdf_content_type", length = 120)
+    private String pdfContentType;
+
+    @Column(name = "pdf_size_bytes")
+    private Long pdfSizeBytes;
+
+    @Column(name = "attachment_file_name", length = 255)
+    private String attachmentFileName;
+
+    @Column(name = "license_accepted")
+    private Boolean licenseAccepted = Boolean.TRUE;
+
     @Column(name = "crzp_external_id", length = 60)
     private String crzpExternalId;
 

@@ -5,6 +5,10 @@ export interface SessionUser {
   fullName: string;
   personalNumber: string;
   role: UserRole;
+  facultyCode?: string;
+  studyProgramCode?: string;
+  studyYear?: number;
+  titles?: string | null;
 }
 
 export interface Course {
@@ -50,6 +54,11 @@ export interface Exam {
   capacity: number;
   occupiedPlaces: number;
   enrolled: boolean;
+  examForm?: string;
+  durationMinutes?: number;
+  requiredItems?: string[];
+  teacherNote?: string;
+  examinerName?: string;
 }
 
 export interface Grade {
@@ -61,6 +70,16 @@ export interface Grade {
   percentage: number;
   gradeValue: string;
   academicYear: string;
+  zapocetPoints?: number | null;
+  skuskaPoints?: number | null;
+  zapocetOnly?: boolean;
+}
+
+export interface GradeStudentOption {
+  studentId: number;
+  fullName: string;
+  personalNumber: string;
+  program: string;
 }
 
 export interface NotificationItem {
@@ -106,10 +125,13 @@ export interface ThesisTopic {
   thesisType: 'BP' | 'DP' | 'DizP';
   programCode: string;
   departmentCode: string;
+  facultyCode?: string;
+  technologies?: string | null;
   supervisorId: number;
   supervisorName: string;
   academicYear: string;
   status: string;
+  createdAt?: string;
 }
 
 export interface Thesis {
@@ -119,6 +141,8 @@ export interface Thesis {
   titleEn: string;
   thesisType: string;
   departmentCode: string;
+  facultyCode?: string;
+  academicYear?: string;
   studentId: number;
   studentName: string;
   studentPersonalNumber: string;
@@ -128,6 +152,9 @@ export interface Thesis {
   abstractSk?: string;
   keywords?: string;
   fileName?: string;
+  pdfSizeBytes?: number | null;
+  attachmentFileName?: string | null;
+  hasPdfBinary?: boolean;
   crzpExternalId?: string;
   plagiarismScore?: number;
   supervisorReview?: string;
@@ -227,4 +254,39 @@ export interface AnnouncementItem {
   authorName: string;
   important: boolean;
   publishedAt: string;
+}
+
+export interface SubmissionItem {
+  id: number;
+  studentId: number;
+  studentName: string;
+  personalNumber: string;
+  courseId: number;
+  courseCode: string;
+  courseName: string;
+  fileName: string;
+  fileSizeBytes: number;
+  assignmentTitle: string;
+  studentNote?: string | null;
+  awardedPoints?: number | null;
+  teacherFeedback?: string | null;
+  submittedAt: string;
+}
+
+export interface StudentRequestItem {
+  id: number;
+  studentId: number;
+  studentName: string;
+  personalNumber: string;
+  studyProgram: string;
+  requestType: string;
+  subject: string;
+  reason: string;
+  academicYear: string;
+  status: string;
+  registrarComment?: string | null;
+  decidedBy?: string | null;
+  decisionCode?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
 }

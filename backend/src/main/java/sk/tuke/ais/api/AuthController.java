@@ -36,9 +36,27 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
         }
 
-        String fullName = student.getFirstName() + " " + student.getLastName();
+        String baseName = student.getFirstName() + " " + student.getLastName();
+        String titles = student.getTitles();
+        String fullName = baseName;
+        if (titles != null && !titles.isBlank()) {
+            if (titles.contains(",")) {
+                String[] parts = titles.split(",", 2);
+                fullName = parts[0].trim() + " " + baseName + ", " + parts[1].trim();
+            } else {
+                fullName = titles.trim() + " " + baseName;
+            }
+        }
+
         return ResponseEntity.ok(new LoginResponse(
-                student.getId(), fullName, student.getPersonalNumber(), student.getRole().name()));
+                student.getId(),
+                fullName,
+                student.getPersonalNumber(),
+                student.getRole().name(),
+                student.getFacultyCode() != null ? student.getFacultyCode() : "FEI",
+                student.getStudyProgramCode() != null ? student.getStudyProgramCode() : "INFORMATIKA-ING",
+                student.getStudyYear() != null ? student.getStudyYear() : 1,
+                titles));
     }
 
     @PostMapping("/logout")

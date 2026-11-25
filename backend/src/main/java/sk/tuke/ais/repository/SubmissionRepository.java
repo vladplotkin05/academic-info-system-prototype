@@ -10,7 +10,13 @@ import java.util.Optional;
 public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     @EntityGraph(attributePaths = {"student", "course"})
+    List<Submission> findAllByOrderByIdDesc();
+
+    @EntityGraph(attributePaths = {"student", "course"})
     List<Submission> findAllByCourse_IdOrderByIdDesc(Long courseId);
+
+    @EntityGraph(attributePaths = {"student", "course"})
+    List<Submission> findAllByStudent_IdOrderByIdDesc(Long studentId);
 
     @EntityGraph(attributePaths = {"student", "course"})
     Optional<Submission> findWithStudentAndCourseById(Long id);

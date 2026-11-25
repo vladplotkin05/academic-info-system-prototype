@@ -13,10 +13,14 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
 
 @Entity
 @Table(name = "submissions")
 @Getter
+@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Submission {
 
@@ -42,6 +46,24 @@ public class Submission {
     @Column(nullable = false, columnDefinition = "oid")
     private byte[] data;
 
+    @Column(name = "assignment_title", length = 200)
+    private String assignmentTitle;
+
+    @Column(name = "student_note", length = 600)
+    private String studentNote;
+
+    @Column(name = "file_size_bytes")
+    private Long fileSizeBytes;
+
+    @Column(name = "awarded_points")
+    private Integer awardedPoints;
+
+    @Column(name = "teacher_feedback", length = 600)
+    private String teacherFeedback;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt = Instant.now();
+
     public Submission(Student student, Course course, String fileName, String contentType, byte[] data) {
         if (student == null || course == null || fileName == null || fileName.isBlank()
                 || contentType == null || contentType.isBlank() || data == null || data.length == 0) {
@@ -52,5 +74,7 @@ public class Submission {
         this.fileName = fileName;
         this.contentType = contentType;
         this.data = data.clone();
+        this.fileSizeBytes = (long) data.length;
+        this.submittedAt = Instant.now();
     }
 }

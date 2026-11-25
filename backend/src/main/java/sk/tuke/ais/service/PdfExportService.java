@@ -102,6 +102,131 @@ public class PdfExportService {
         }
     }
 
+    public byte[] generateThesisDocumentPdf(
+            String titleSk,
+            String titleEn,
+            String thesisType,
+            String facultyCode,
+            String departmentCode,
+            String academicYear,
+            String studentName,
+            String supervisorName,
+            String opponentName,
+            String crzpCode,
+            String similarityText,
+            String finalGrade,
+            String abstractSk,
+            String keywords,
+            String supervisorReview,
+            String opponentReview) {
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            Document document = new Document();
+            PdfWriter.getInstance(document, output);
+            document.open();
+            try {
+                Font uniFont = font(11, Font.BOLD, BLUE);
+                Font titleFont = font(16, Font.BOLD, NAVY);
+                Font subFont = font(10, Font.ITALIC, new Color(71, 85, 105));
+                Font sectionFont = font(11, Font.BOLD, NAVY);
+                Font bodyFont = font(10, Font.NORMAL, NAVY);
+                Font headerFont = font(10, Font.BOLD, Color.WHITE);
+
+                Paragraph uni = new Paragraph(
+                        "TECHNICKÁ UNIVERZITA V KOŠICIACH • " + (facultyCode != null ? facultyCode : "FEI")
+                                + " (" + (departmentCode != null ? departmentCode : "KPI") + ")",
+                        uniFont);
+                uni.setAlignment(Element.ALIGN_CENTER);
+                uni.setSpacingAfter(6);
+                document.add(uni);
+
+                String typeLabel = "BP".equalsIgnoreCase(thesisType)
+                        ? "BAKALÁRSKA PRÁCA — SPREVODNÝ PROTOKOL CRZP"
+                        : "DizP".equalsIgnoreCase(thesisType)
+                        ? "DIZERTAČNÁ PRÁCA — SPREVODNÝ PROTOKOL CRZP"
+                        : "DIPLOMOVÁ PRÁCA — SPREVODNÝ PROTOKOL CRZP";
+                Paragraph docType = new Paragraph(typeLabel, sectionFont);
+                docType.setAlignment(Element.ALIGN_CENTER);
+                docType.setSpacingAfter(14);
+                document.add(docType);
+
+                Paragraph title = new Paragraph(titleSk != null ? titleSk : "Záverečná práca TUKE", titleFont);
+                title.setAlignment(Element.ALIGN_CENTER);
+                title.setSpacingAfter(6);
+                document.add(title);
+
+                if (titleEn != null && !titleEn.isBlank()) {
+                    Paragraph en = new Paragraph(titleEn, subFont);
+                    en.setAlignment(Element.ALIGN_CENTER);
+                    en.setSpacingAfter(18);
+                    document.add(en);
+                }
+
+                PdfPTable meta = new PdfPTable(new float[]{2.4f, 4.6f});
+                meta.setWidthPercentage(100);
+                addHeader(meta, "Parameter evidencie MAIS / CRZP", headerFont);
+                addHeader(meta, "Hodnota", headerFont);
+
+                addCell(meta, "Autor záverečnej práce", bodyFont, LIGHT_GRAY);
+                addCell(meta, studentName != null ? studentName : "—", bodyFont, Color.WHITE);
+
+                addCell(meta, "Vedúci práce (Školiteľ)", bodyFont, LIGHT_GRAY);
+                addCell(meta, supervisorName != null ? supervisorName : "—", bodyFont, Color.WHITE);
+
+                addCell(meta, "Oponent práce", bodyFont, LIGHT_GRAY);
+                addCell(meta, opponentName != null ? opponentName : "doc. Ing. Milan Varga, PhD.", bodyFont, Color.WHITE);
+
+                addCell(meta, "Akademický rok", bodyFont, LIGHT_GRAY);
+                addCell(meta, academicYear != null ? academicYear : "2026/2027", bodyFont, Color.WHITE);
+
+                addCell(meta, "Evidenčný protokol CRZP SR", bodyFont, LIGHT_GRAY);
+                addCell(meta, crzpCode != null ? crzpCode : "CRZP-TUKE-2027", bodyFont, LIGHT_BLUE);
+
+                addCell(meta, "Výsledok kontroly originality (Plagoff)", bodyFont, LIGHT_GRAY);
+                addCell(meta, similarityText != null ? similarityText : "6.4 % (pod limitom)", bodyFont, LIGHT_BLUE);
+
+                addCell(meta, "Výsledné hodnotenie obhajoby", bodyFont, LIGHT_GRAY);
+                addCell(meta, finalGrade != null && !finalGrade.isBlank() ? finalGrade : "V konaní / pred obhajobou", bodyFont, Color.WHITE);
+
+                meta.setSpacingAfter(18);
+                document.add(meta);
+
+                Paragraph absTitle = new Paragraph("Anotácia / Abstrakt záverečnej práce", sectionFont);
+                absTitle.setSpacingAfter(6);
+                document.add(absTitle);
+
+                Paragraph absBody = new Paragraph(
+                        abstractSk != null && !abstractSk.isBlank()
+                                ? abstractSk
+                                : "Práca sa zaoberá návrhom, implementáciou a experimentálnym overením inžinierskeho riešenia na Technickej univerzite v Košiciach.",
+                        bodyFont);
+                absBody.setSpacingAfter(12);
+                document.add(absBody);
+
+                if (keywords != null && !keywords.isBlank()) {
+                    Paragraph kw = new Paragraph("Kľúčové slová: " + keywords, bodyFont);
+                    kw.setSpacingAfter(14);
+                    document.add(kw);
+                }
+
+                if (supervisorReview != null && !supervisorReview.isBlank()) {
+                    Paragraph sr = new Paragraph("Posudok vedúceho práce:\n" + supervisorReview, bodyFont);
+                    sr.setSpacingAfter(10);
+                    document.add(sr);
+                }
+                if (opponentReview != null && !opponentReview.isBlank()) {
+                    Paragraph or = new Paragraph("Posudok oponenta práce:\n" + opponentReview, bodyFont);
+                    or.setSpacingAfter(10);
+                    document.add(or);
+                }
+            } finally {
+                document.close();
+            }
+            return output.toByteArray();
+        } catch (DocumentException | java.io.IOException ex) {
+            throw new IllegalStateException("PDF dokument záverečnej práce sa nepodarilo vygenerovať.", ex);
+        }
+    }
+
     private Font font(float size, int style, Color color) {
         Font unicodeFont = FontFactory.getFont("Arial", BaseFont.IDENTITY_H, BaseFont.EMBEDDED, size, style, color);
         if (unicodeFont.getBaseFont() == null) {

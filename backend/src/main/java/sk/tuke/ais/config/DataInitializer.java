@@ -15,6 +15,7 @@ import sk.tuke.ais.domain.Grade;
 import sk.tuke.ais.domain.ScheduleUnit;
 import sk.tuke.ais.domain.Student;
 import sk.tuke.ais.domain.StudentRole;
+import sk.tuke.ais.domain.Submission;
 import sk.tuke.ais.modules.audit.AuditLogRepository;
 import sk.tuke.ais.modules.audit.AuditLogService;
 import sk.tuke.ais.modules.organization.*;
@@ -31,8 +32,10 @@ import sk.tuke.ais.repository.ExamRepository;
 import sk.tuke.ais.repository.GradeRepository;
 import sk.tuke.ais.repository.ScheduleUnitRepository;
 import sk.tuke.ais.repository.StudentRepository;
+import sk.tuke.ais.repository.SubmissionRepository;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -65,6 +68,8 @@ public class DataInitializer implements CommandLineRunner {
     private final CourseSurveyRepository surveyRepository;
     private final FinanceRecordRepository financeRepository;
     private final AnnouncementRepository announcementRepository;
+    private final StudentRequestRepository studentRequestRepository;
+    private final SubmissionRepository submissionRepository;
     private final AuditLogRepository auditLogRepository;
     private final AuditLogService auditLogService;
     private final PasswordEncoder passwordEncoder;
@@ -101,17 +106,25 @@ public class DataInitializer implements CommandLineRunner {
         Student jana = ensureUser("AIS2026001", "Jana", "Uhliarová", "heslo123",
                 StudentRole.STUDENT, "jana.uhliarova@student.tuke.sk", null, "INFORMATIKA-ING", 1, "FEI");
         Student janNovak = ensureUser("123456", "Ján", "Novák", "password",
-                StudentRole.STUDENT, "jan.novak@student.tuke.sk", null, "INFORMATIKA-ING", 1, "FEI");
+                StudentRole.STUDENT, "jan.novak@student.tuke.sk", "Bc.", "UI-ING", 2, "FEI");
         Student peter = ensureUser("AIS2026002", "Peter", "Novák", "heslo123",
                 StudentRole.STUDENT, "peter.novak@student.tuke.sk", null, "KYBERBEZPECNOST-BC", 3, "FEI");
+        Student martina = ensureUser("AIS2026014", "Martina", "Kráľová", "heslo123",
+                StudentRole.STUDENT, "martina.kralova@student.tuke.sk", "Bc.", "KYBERBEZPECNOST-BC", 2, "FEI");
+        Student tomas = ensureUser("AIS2026031", "Tomáš", "Horváth", "heslo123",
+                StudentRole.STUDENT, "tomas.horvath@student.tuke.sk", "Bc.", "INFORMATIKA-ING", 2, "FEI");
+        Student veronika = ensureUser("AIS2026052", "Veronika", "Tóthová", "heslo123",
+                StudentRole.STUDENT, "veronika.tothova@student.tuke.sk", null, "INFORMATIKA-BC", 1, "EkF");
+        Student filip = ensureUser("AIS2026079", "Filip", "Baláž", "heslo123",
+                StudentRole.STUDENT, "filip.balaz@student.tuke.sk", "Bc.", "UI-ING", 1, "FEI");
         Student teacher = ensureUser("TEACHER", "Peter", "Skúšobný", "teacher123",
-                StudentRole.TEACHER, "peter.skusobny@tuke.sk", "doc. Ing., PhD.", "INFORMATIKA-ING", 0, "FEI");
+                StudentRole.TEACHER, "peter.skusobny@tuke.sk", "doc. Ing., PhD.", "KPI-FEI", 0, "FEI");
         Student registrar = ensureUser("REGISTRAR", "Mária", "Kováčová", "referent123",
-                StudentRole.REGISTRAR, "maria.kovacova@tuke.sk", "Mgr.", "INFORMATIKA-ING", 0, "FEI");
+                StudentRole.REGISTRAR, "maria.kovacova@tuke.sk", "Mgr.", "STUDIJNE-ODD", 0, "FEI");
         Student ubytovacka = ensureUser("UBYTOVACKA", "Katarína", "Horváthová", "ubyt123",
-                StudentRole.REGISTRAR, "katarina.horvathova@tuke.sk", "Bc.", "INFORMATIKA-ING", 0, "FEI");
+                StudentRole.REGISTRAR, "katarina.horvathova@tuke.sk", "Bc.", "SDAJ-JEDLIKOVA", 0, "FEI");
         Student admin = ensureUser("ADMIN", "AIS", "Administrátor", "admin123",
-                StudentRole.ADMIN, "admin@tuke.sk", "Ing.", "INFORMATIKA-ING", 0, "FEI");
+                StudentRole.ADMIN, "admin@tuke.sk", "Ing.", "UVT-TUKE", 0, "FEI");
 
         // 3. Katalóg predmetov (vrátane predmetov zo snímky obrazovky MAIS TUKE + LS a Výberové predmety)
         Map<String, Course> courses = new LinkedHashMap<>();
@@ -173,6 +186,10 @@ public class DataInitializer implements CommandLineRunner {
         ensureGrade(janNovak, courses.get("DBS"), 85, "2025/2026");
         ensureGrade(peter, courses.get("DBS"), 75, "2025/2026");
         ensureGrade(peter, courses.get("PRO1"), 82, "2025/2026");
+        ensureGrade(martina, courses.get("BIAKS"), 91, "2025/2026");
+        ensureGrade(tomas, courses.get("DS"), 84, "2025/2026");
+        ensureGrade(veronika, courses.get("PRO1"), 76, "2025/2026");
+        ensureGrade(filip, courses.get("POK-ISI"), 93, "2025/2026");
 
         // 5. Rozvrhové jednotky pre všetky predmety
         ensureSchedule(courses.get("ATIK1"), DayOfWeek.MONDAY, "08:00", "09:30", "PK6 - Aula");
@@ -202,6 +219,8 @@ public class DataInitializer implements CommandLineRunner {
         // 7. Zápisové listy
         enrollmentSheetRepository.findByStudent_IdAndAcademicYear(jana.getId(), "2026/2027")
                 .orElseGet(() -> enrollmentSheetRepository.save(new EnrollmentSheet(jana, "2026/2027", 1)));
+        enrollmentSheetRepository.findByStudent_IdAndAcademicYear(janNovak.getId(), "2026/2027")
+                .orElseGet(() -> enrollmentSheetRepository.save(new EnrollmentSheet(janNovak, "2026/2027", 2)));
         enrollmentSheetRepository.findByStudent_IdAndAcademicYear(peter.getId(), "2026/2027")
                 .orElseGet(() -> {
                     EnrollmentSheet sheet = new EnrollmentSheet(peter, "2026/2027", 3);
@@ -244,6 +263,54 @@ public class DataInitializer implements CommandLineRunner {
             peterThesis.setDefenseDate(LocalDateTime.of(2027, 5, 28, 10, 0));
             peterThesis.setDefenseRoom("Aula KPI (B32)");
             thesisRepository.save(peterThesis);
+        }
+
+        // Doplnenie multi-fakultných tém záverečných prác naprieč fakultami TUKE (aj pre existujúce DB volumes)
+        if (thesisTopicRepository.count() < 10) {
+            seedExtraTopic("Autonómne riadenie kolaboratívneho priemyselného robota s využitím ROS 2 a strojového videnia",
+                    "Autonomous Control of a Collaborative Industrial Robot Using ROS 2 and Computer Vision",
+                    "Návrh kinematického modelu, kalibrácia hĺbkovej kamery Intel RealSense a implementácia bezpečného plánovania trajektórie na pracovisku Smart Industry.",
+                    "DP", "AUTOMATIZACIA-ING", "KAI", "SjF", "2026/2027", "ROS 2, Python, OpenCV, C++, Gazebo", teacher);
+
+            seedExtraTopic("Prediktívna analýza kreditného rizika a detekcia finančných podvodov pomocou súborových modelov ML",
+                    "Predictive Credit Risk Analytics and Financial Fraud Detection Using Ensemble ML Models",
+                    "Porovnanie algoritmov XGBoost, LightGBM a vysvetliteľnej AI (SHAP) na anonymizovaných bankových transakciách v európskom priestore SEPA.",
+                    "DP", "FINANCIE-ING", "KFI", "EkF", "2026/2027", "Python, XGBoost, SHAP, PostgreSQL, R", teacher);
+
+            seedExtraTopic("Digitálne dvojča železobetónovej mostnej konštrukcie v prostredí BIM a senzorovej siete IoT",
+                    "Digital Twin of a Reinforced Concrete Bridge Structure Using BIM and IoT Sensor Networks",
+                    "Integrácia tenzometrických a akcelerometrických meraní zaťaženia mosta do parametrického 3D BIM modelu pre včasnú diagnostiku trhlín.",
+                    "DP", "INZINIERSKE-STAVBY", "KIS", "SvF", "2026/2027", "Autodesk Revit, IFC, MQTT, Grafana, Python", teacher);
+
+            seedExtraTopic("Optimalizácia vetrania a monitorovania metánu v hlbinných baniach pomocou bezdrôtových senzorov",
+                    "Mine Ventilation Optimization and Methane Monitoring Using Wireless Sensor Networks",
+                    "Simulácia prúdenia vzduchu v banských dielach a návrh nízkoenergetickej LoRaWAN telemetrie pre zvýšenie bezpečnosti banskej prevádzky.",
+                    "BP", "GEOTECHNOLOGIE-BC", "KGT", "FBERG", "2026/2027", "LoRaWAN, Ansys Fluent, C, GIS", teacher);
+
+            seedExtraTopic("Návrh algoritmov pre presné automatické pristátie bezpilotného lietadla (UAV) za zhoršenej viditeľnosti",
+                    "Precision Automatic Landing Algorithms for Unmanned Aerial Vehicles in Low-Visibility Conditions",
+                    "Fúzia dát z RTK-GNSS, inerciálnej jednotky IMU a infračervených značiek s overením v letovom simulátore X-Plane / PX4.",
+                    "DP", "LETECKA-DOPRAVA", "KLD", "LF", "2026/2027", "PX4 Autopilot, MATLAB/Simulink, C++, MAVLink", teacher);
+
+            seedExtraTopic("Interaktívny generatívny vizuálny dizajn pre verejný priestor univerzitného kampusu TUKE",
+                    "Interactive Generative Visual Design for the TUKE University Campus Public Space",
+                    "Konceptuálny a multimediálny návrh svetelnej fasádnej inštalácie reagujúcej v reálnom čase na pohyb chodcov a environmentálne dáta.",
+                    "BP", "DIZAJN-BC", "KD", "FU", "2026/2027", "TouchDesigner, Blender, GLSL Shaders, Arduino", teacher);
+
+            seedExtraTopic(" Nízkouhlíková recyklácia lítiovo-iónových batérií z elektromobilov hydrometalurgickou cestou",
+                    "Low-Carbon Hydrometallurgical Recycling of End-of-Life EV Lithium-Ion Batteries",
+                    "Experimentálne overenie selektívneho lúhovania kobaltu, niklu a lítia z čiernej hmoty s minimalizáciou environmentálnej záťaže.",
+                    "DP", "MATERIALOVE-INZ", "KMI", "FMMR", "2025/2026", "Hydrometalurgia, SEM-EDX, AAS analýza", teacher);
+
+            seedExtraTopic("Návrh aditívnej výroby topologicky optimalizovaných titánových dielov metódou DMLS",
+                    "Additive Manufacturing Design of Topologically Optimized Titanium Components via DMLS",
+                    "Topologická optimalizácia a analýza zvyškových napätí pri 3D tlači kovových súčiastok pre letecký a medicínsky priemysel v Prešove.",
+                    "BP", "VYROBNE-TECH-BC", "KVT", "FVT", "2025/2026", "SolidWorks, Ansys, DMLS 3D tlač, Ti6Al4V", teacher);
+
+            seedExtraTopic("Post-kvantová kryptografia (ML-KEM / Kyber a Dilithium) v autentifikačných protokoloch TLS 1.3",
+                    "Post-Quantum Cryptography (ML-KEM / Kyber and Dilithium) in TLS 1.3 Authentication Protocols",
+                    "Implementácia a výkonnostné porovnanie štandardov NIST PQC v mikroslužbovom prostredí oproti klasickej eliptickej kryptografii ECDHE.",
+                    "DizP", "INFORMATIKA-PHD", "KKUI", "FEI", "2026/2027", "OpenSSL 3, Rust, Go, NIST PQC, Wireshark", teacher);
         }
 
         // 9. Ubytovanie (ŠD Jedlíkova 9, Boženy Nemcovej)
@@ -318,7 +385,72 @@ public class DataInitializer implements CommandLineRunner {
             ));
         }
 
-        // 13. Audit Log
+        // 13. Odovzdané semestrálne zadania (Submissions) & Elektronické žiadosti na študijné oddelenie
+        if (submissionRepository.count() == 0) {
+            byte[] content1 = ("MAIS TUKE - Semestrálne zadanie č. 1 (ATIK1)\n"
+                    + "Autor: Jana Uhliarová (AIS2026001)\n"
+                    + "Téma: Návrh mikroslužbovej architektúry a REST API v Spring Boot 3.\n").getBytes(StandardCharsets.UTF_8);
+            Submission sub1 = new Submission(jana, courses.get("ATIK1"),
+                    "Zadanie1_Architektura_Uhliarova.txt", "text/plain", content1);
+            sub1.setAssignmentTitle("Zadanie č. 1 — Návrh architektúry a REST API");
+            sub1.setStudentNote("Odovzdávam kompletnú dokumentáciu endpointov a ER diagram databázy.");
+            sub1.setAwardedPoints(19);
+            sub1.setTeacherFeedback("Výborné spracovanie doménového modelu a čistá štruktúra REST vrstvy (19/20 b.).");
+            submissionRepository.save(sub1);
+
+            byte[] content2 = ("-- Semestrálny projekt DBS (Peter Novák, AIS2026002)\n"
+                    + "SELECT s.personal_number, COUNT(e.id) FROM students s JOIN enrollments e ON s.id = e.student_id GROUP BY s.personal_number;\n")
+                    .getBytes(StandardCharsets.UTF_8);
+            Submission sub2 = new Submission(peter, courses.get("DBS"),
+                    "Projekt_SQL_Optimalizacia_Novak.sql", "text/plain", content2);
+            sub2.setAssignmentTitle("Zadanie č. 2 — Optimalizácia SQL dopytov a indexov");
+            sub2.setStudentNote("Priložené SQL skripty vrátane EXPLAIN ANALYZE meraní.");
+            submissionRepository.save(sub2);
+        }
+
+        if (studentRequestRepository.count() == 0) {
+            studentRequestRepository.save(new StudentRequest(
+                    jana,
+                    "Individuálny študijný plán (IŠP)",
+                    "Žiadosť o povolenie individuálneho študijného plánu v ZS 2026/2027",
+                    "Žiadam o povolenie IŠP z dôvodu súbežnej odbornej praxe vo výskumnom projekte KPI FEI TUKE. So všetkými vyučujúcimi som dohodnutá na individuálnom plnení zadaní.",
+                    "2026/2027"
+            ));
+
+            StudentRequest approvedReq = new StudentRequest(
+                    peter,
+                    "Sociálne štipendium",
+                    "Žiadosť o priznanie sociálneho štipendia na ak. rok 2026/2027",
+                    "Predkladám potvrdenia o príjme spoločne posudzovaných osôb na účely výpočtu nároku na sociálne štipendium.",
+                    "2026/2027"
+            );
+            approvedReq.setStatus("SCHVALENA");
+            approvedReq.setDecidedBy("Mgr. Mária Kováčová (Študijné odd. FEI)");
+            approvedReq.setDecisionCode("ROZH-ŠO-2026/401");
+            approvedReq.setRegistrarComment("Nárok overený podľa zákona č. 131/2002 Z. z., štipendium priznané.");
+            approvedReq.setDecidedAt(Instant.now());
+            studentRequestRepository.save(approvedReq);
+        }
+
+        // Doplnenie predpisu poplatku aj pre ostatných študentov (ak ešte nemajú záznam vo financie)
+        if (financeRepository.findAllByStudent_IdOrderByDueDateDesc(janNovak.getId()).isEmpty()) {
+            financeRepository.save(new FinanceRecord(
+                    janNovak, "POPLATOK", "Ubytovanie ŠD Jedlíkova 9 – December 2026",
+                    "Mesačný predpis za ubytovanie v Študentskom domove Jedlíkova 9 (platba cez PAY by square / TatraPay).",
+                    new BigDecimal("96.00"), "202600212", LocalDate.of(2026, 12, 15),
+                    "NEUHRADENE", "FAKT-SDJ9-2026/1280"
+            ));
+        }
+        if (financeRepository.findAllByStudent_IdOrderByDueDateDesc(peter.getId()).isEmpty()) {
+            financeRepository.save(new FinanceRecord(
+                    peter, "POPLATOK", "Prolongačná známka ISIC / NOE (2026/2027)",
+                    "Poplatok za predĺženie platnosti preukazu študenta denného štúdia FEI TUKE.",
+                    new BigDecimal("13.00"), "202600305", LocalDate.of(2026, 11, 30),
+                    "NEUHRADENE", "FAKT-FEI-2026/0911"
+            ));
+        }
+
+        // 14. Audit Log
         if (auditLogRepository.count() == 0) {
             auditLogService.record("SYSTEM", "SYSTEM", "INIT_SCHEMA", "University", "TUKE",
                     "Inicializovaná organizačná štruktúra TUKE (9 fakúlt) a MAIS portálové moduly.", null);
@@ -417,5 +549,15 @@ public class DataInitializer implements CommandLineRunner {
                 student.getId(), course.getId(), academicYear)) {
             gradeRepository.save(new Grade(student, course, percentage, academicYear));
         }
+    }
+
+    private void seedExtraTopic(String titleSk, String titleEn, String description, String type,
+                                String programCode, String deptCode, String facultyCode,
+                                String acadYear, String technologies, Student supervisor) {
+        ThesisTopic topic = new ThesisTopic(titleSk.trim(), titleEn, description, type, programCode, deptCode, supervisor, "ZVEREJNENA");
+        topic.setFacultyCode(facultyCode);
+        topic.setAcademicYear(acadYear);
+        topic.setTechnologies(technologies);
+        thesisTopicRepository.save(topic);
     }
 }

@@ -45,6 +45,12 @@ public class ThesisTopic {
     @Column(name = "academic_year", nullable = false, length = 9)
     private String academicYear = "2026/2027";
 
+    @Column(name = "faculty_code", length = 16)
+    private String facultyCode = "FEI";
+
+    @Column(name = "technologies", length = 255)
+    private String technologies;
+
     @Column(nullable = false, length = 30)
     private String status = "ZVEREJNENA"; // NAVRHNUTA, SCHVALENA_KATEDROU, ZVEREJNENA, PRIDELENA, VRATENA, UZAVRETA
 

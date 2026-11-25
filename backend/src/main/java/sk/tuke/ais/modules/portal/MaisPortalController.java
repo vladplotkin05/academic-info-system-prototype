@@ -63,4 +63,26 @@ public class MaisPortalController {
     public MaisPortalService.AnnouncementDto createAnnouncement(@RequestBody MaisPortalService.CreateAnnouncementRequest request) {
         return portalService.createAnnouncement(request);
     }
+
+    @GetMapping("/requests")
+    public List<MaisPortalService.StudentRequestDto> getStudentRequests(@RequestParam(required = false) Long studentId) {
+        return portalService.getStudentRequests(studentId);
+    }
+
+    @PostMapping("/requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MaisPortalService.StudentRequestDto submitStudentRequest(@RequestBody MaisPortalService.CreateStudentRequest request) {
+        return portalService.submitStudentRequest(request);
+    }
+
+    @PostMapping("/requests/{id}/decision")
+    public MaisPortalService.StudentRequestDto decideStudentRequest(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        return portalService.decideStudentRequest(
+                id,
+                body.getOrDefault("status", "SCHVALENA"),
+                body.get("registrarComment"),
+                body.get("decidedBy"));
+    }
 }

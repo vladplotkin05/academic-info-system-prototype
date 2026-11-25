@@ -28,6 +28,7 @@ public class MaisPortalService {
     private final CourseSurveyRepository surveyRepository;
     private final FinanceRecordRepository financeRepository;
     private final AnnouncementRepository announcementRepository;
+    private final StudentRequestRepository studentRequestRepository;
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
     private final NotificationRepository notificationRepository;
@@ -182,6 +183,72 @@ public class MaisPortalService {
         return AnnouncementDto.from(saved);
     }
 
+    // --- 5. Elektronické žiadosti študentov na študijné oddelenie (Student Requests) ---
+
+    @Transactional(readOnly = true)
+    public List<StudentRequestDto> getStudentRequests(Long studentId) {
+        List<StudentRequest> list = studentId == null
+                ? studentRequestRepository.findAllByOrderByCreatedAtDesc()
+                : studentRequestRepository.findAllByStudent_IdOrderByCreatedAtDesc(studentId);
+        return list.stream().map(StudentRequestDto::from).toList();
+    }
+
+    @Transactional
+    public StudentRequestDto submitStudentRequest(CreateStudentRequest request) {
+        Student student = studentRepository.findById(request.studentId())
+                .orElseThrow(() -> new StudentNotFoundException(request.studentId()));
+
+        StudentRequest saved = studentRequestRepository.save(new StudentRequest(
+                student,
+                request.requestType(),
+                request.subject(),
+                request.reason(),
+                "2026/2027"
+        ));
+
+        auditLogService.record(student.getPersonalNumber(), "STUDENT", "SUBMIT_STUDENT_REQUEST",
+                "StudentRequest", String.valueOf(saved.getId()),
+                "Podaná elektronická žiadosť na študijné oddelenie: " + request.requestType() + " — " + request.subject(), null);
+
+        return StudentRequestDto.from(saved);
+    }
+
+    @Transactional
+    public StudentRequestDto decideStudentRequest(Long id, String status, String comment, String decidedBy) {
+        StudentRequest req = studentRequestRepository.findById(id)
+                .orElseThrow(() -> new PortalException("Žiadosť študenta neexistuje."));
+
+        req.setStatus(status);
+        req.setRegistrarComment(comment);
+        req.setDecidedBy(decidedBy != null && !decidedBy.isBlank() ? decidedBy : "Mgr. Mária Kováčová (Študijné odd. FEI)");
+        req.setDecidedAt(Instant.now());
+        String code = "ROZH-ŠO-2026/" + (400 + req.getId());
+        req.setDecisionCode(code);
+        StudentRequest saved = studentRequestRepository.save(req);
+
+        // Pri schválení alebo zamietnutí doručíme úradné rozhodnutie aj do E-schránky študenta
+        if ("SCHVALENA".equals(status) || "ZAMIETNUTA".equals(status)) {
+            String title = ("SCHVALENA".equals(status) ? "Schválenie žiadosti: " : "Rozhodnutie o žiadosti: ") + req.getSubject();
+            String desc = "Typ žiadosti: " + req.getRequestType() + ". Stanovisko študijného oddelenia: "
+                    + (comment != null && !comment.isBlank() ? comment : status);
+            financeRepository.save(new FinanceRecord(
+                    req.getStudent(), "ROZHODNUTIE", title, desc,
+                    BigDecimal.ZERO, "202600" + req.getId(), LocalDate.now(),
+                    "DORUCENE", code
+            ));
+        }
+
+        notificationRepository.save(new Notification(req.getStudent(),
+                "Študijné oddelenie rozhodlo o vašej žiadosti „" + req.getSubject() + "“ — stav: " + status
+                        + (comment != null && !comment.isBlank() ? " (" + comment + ")" : "")));
+
+        auditLogService.record("REGISTRAR", "REGISTRAR", "DECIDE_STUDENT_REQUEST",
+                "StudentRequest", String.valueOf(id),
+                "Rozhodnutie o žiadosti študenta " + req.getStudent().getPersonalNumber() + ": " + status, comment);
+
+        return StudentRequestDto.from(saved);
+    }
+
     // --- DTOs ---
 
     public record DormitoryDto(
@@ -331,6 +398,52 @@ public class MaisPortalService {
             String body,
             String authorName,
             boolean important) {}
+
+    public record StudentRequestDto(
+            Long id,
+            Long studentId,
+            String studentName,
+            String personalNumber,
+            String studyProgram,
+            String requestType,
+            String subject,
+            String reason,
+            String academicYear,
+            String status,
+            String registrarComment,
+            String decidedBy,
+            String decisionCode,
+            Instant createdAt,
+            Instant decidedAt) {
+        public static StudentRequestDto from(StudentRequest r) {
+            Student s = r.getStudent();
+            String prog = (s.getFacultyCode() != null ? s.getFacultyCode() : "FEI") + " • "
+                    + (s.getStudyProgramCode() != null ? s.getStudyProgramCode() : "INFORMATIKA");
+            return new StudentRequestDto(
+                    r.getId(),
+                    s.getId(),
+                    s.getFirstName() + " " + s.getLastName(),
+                    s.getPersonalNumber(),
+                    prog,
+                    r.getRequestType(),
+                    r.getSubject(),
+                    r.getReason(),
+                    r.getAcademicYear(),
+                    r.getStatus(),
+                    r.getRegistrarComment(),
+                    r.getDecidedBy(),
+                    r.getDecisionCode(),
+                    r.getCreatedAt(),
+                    r.getDecidedAt()
+            );
+        }
+    }
+
+    public record CreateStudentRequest(
+            Long studentId,
+            String requestType,
+            String subject,
+            String reason) {}
 
     public static class PortalException extends DomainException {
         public PortalException(String detail) {

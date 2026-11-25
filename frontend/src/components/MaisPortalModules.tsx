@@ -27,7 +27,9 @@ import {
   FinanceRecord,
   Grade,
   SessionUser,
+  StudentRequestItem,
 } from '../types/ais';
+import { OfficialStudyCertificate, PayBySquareModal, StudentRequestsModule } from './MaisAdvancedFeatures';
 import { apiFetch } from '../api/client';
 
 // ==========================================
@@ -1046,7 +1048,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
           {/* MODÁLNE OKNO: DETAIL KARTA VYBRANÉHO ŠTUDENTA PRE UBYTOVAČKU */}
           {inspectedStudent && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+              className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
               onClick={() => setInspectedResidentId(null)}
             >
               <div
@@ -1761,21 +1763,21 @@ export const SurveyModule: React.FC<SurveyProps> = ({ user, courses, surveys, on
 // 3. E-SCHRÁNKA & FINANCIE (Štipendiá, Poplatky, Rozhodnutia)
 // ==========================================
 interface EschrankaProps {
+  user: SessionUser;
   records: FinanceRecord[];
+  studentRequests: StudentRequestItem[];
   onRefresh: () => void;
   notify: (type: 'success' | 'error', msg: string) => void;
 }
 
-export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({ records, onRefresh, notify }) => {
-  const payFee = async (id: number) => {
-    try {
-      await apiFetch(`/api/portal/finance/${id}/pay`, { method: 'POST' });
-      notify('success', 'Platba bola úspešne spracovaná a spárovaná cez variabilný symbol.');
-      onRefresh();
-    } catch (err: any) {
-      notify('error', err.message);
-    }
-  };
+export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({
+  user,
+  records,
+  studentRequests,
+  onRefresh,
+  notify,
+}) => {
+  const [selectedFeeForQr, setSelectedFeeForQr] = useState<FinanceRecord | null>(null);
 
   const fees = records.filter((r) => r.type === 'POPLATOK');
   const scholarships = records.filter((r) => r.type === 'STIPENDIUM');
@@ -1783,6 +1785,15 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({ records, onRe
 
   return (
     <div className="space-y-6">
+      {selectedFeeForQr && (
+        <PayBySquareModal
+          record={selectedFeeForQr}
+          onClose={() => setSelectedFeeForQr(null)}
+          onPaidSuccess={onRefresh}
+          notify={notify}
+        />
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-1">
           <FileCheck2 className="w-5 h-5 text-blue-600" />
@@ -1793,22 +1804,28 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({ records, onRe
         </p>
 
         <div className="space-y-3">
-          {decisions.map((d) => (
-            <div key={d.id} className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 flex items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
-                    {d.documentCode || 'ROZHODNUTIE'}
-                  </span>
-                  <span className="font-bold text-sm text-slate-900">{d.title}</span>
-                </div>
-                <p className="text-xs text-slate-600 mt-1">{d.description}</p>
-              </div>
-              <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold shrink-0">
-                {d.status} (Právoplatné)
-              </span>
+          {decisions.length === 0 ? (
+            <div className="text-xs text-slate-400 py-4 text-center">
+              V elektronickej schránke zatiaľ nie sú doručené žiadne úradné rozhodnutia.
             </div>
-          ))}
+          ) : (
+            decisions.map((d) => (
+              <div key={d.id} className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 flex items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                      {d.documentCode || 'ROZHODNUTIE'}
+                    </span>
+                    <span className="font-bold text-sm text-slate-900">{d.title}</span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">{d.description}</p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold shrink-0">
+                  {d.status} (Právoplatné)
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
@@ -1816,38 +1833,49 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({ records, onRe
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-blue-600" />
-            Predpisy poplatkov a školného (Financie)
+            Predpisy poplatkov a školného (PAY by square / TatraPay)
           </h3>
-          {fees.map((f) => (
-            <div key={f.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sm text-slate-900">{f.title}</span>
-                <span className="text-base font-extrabold text-slate-900">{Number(f.amountEur).toFixed(2)} EUR</span>
-              </div>
-              <p className="text-xs text-slate-600">{f.description}</p>
-              <div className="text-[11px] font-mono text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200">
-                <div>IBAN: <strong>{f.iban}</strong></div>
-                <div>Variabilný symbol (VS): <strong>{f.variableSymbol}</strong> • Splatnosť: {f.dueDate}</div>
-              </div>
-              <div className="flex items-center justify-between pt-1">
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                    f.status === 'UHRADENE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {f.status}
-                </span>
-                {f.status !== 'UHRADENE' && (
-                  <button
-                    onClick={() => payFee(f.id)}
-                    className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm"
-                  >
-                    Uhradiť platobnou bránou (QR / Karta)
-                  </button>
-                )}
-              </div>
+          {fees.length === 0 ? (
+            <div className="text-xs text-slate-400 py-4 text-center">
+              Aktuálne nemáte žiadne evidované poplatky.
             </div>
-          ))}
+          ) : (
+            fees.map((f) => (
+              <div key={f.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm text-slate-900">{f.title}</span>
+                  <span className="text-base font-extrabold text-slate-900">{Number(f.amountEur).toFixed(2)} EUR</span>
+                </div>
+                <p className="text-xs text-slate-600">{f.description}</p>
+                <div className="text-[11px] font-mono text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200">
+                  <div>IBAN: <strong>{f.iban}</strong></div>
+                  <div>Variabilný symbol (VS): <strong>{f.variableSymbol}</strong> • Splatnosť: {f.dueDate}</div>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                      f.status === 'UHRADENE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {f.status}
+                  </span>
+                  {f.status !== 'UHRADENE' ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFeeForQr(f)}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition"
+                    >
+                      <QrCode className="w-3.5 h-3.5" /> Uhradiť cez QR / TatraPay
+                    </button>
+                  ) : (
+                    <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Spárované v Štátnej pokladnici
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
@@ -1855,21 +1883,35 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({ records, onRe
             <Award className="w-5 h-5 text-emerald-600" />
             Priznané štipendiá (Motivačné / Odborové / Sociálne)
           </h3>
-          {scholarships.map((s) => (
-            <div key={s.id} className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sm text-slate-900">{s.title}</span>
-                <span className="text-base font-extrabold text-emerald-700">+ {Number(s.amountEur).toFixed(2)} EUR</span>
-              </div>
-              <p className="text-xs text-slate-600">{s.description}</p>
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-                <span>Číslo rozhodnutia: {s.documentCode || 'FEI-STIP-2026'}</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">{s.status}</span>
-              </div>
+          {scholarships.length === 0 ? (
+            <div className="text-xs text-slate-400 py-4 text-center">
+              V aktuálnom období zatiaľ nie sú vyplatené žiadne štipendiá.
             </div>
-          ))}
+          ) : (
+            scholarships.map((s) => (
+              <div key={s.id} className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm text-slate-900">{s.title}</span>
+                  <span className="text-base font-extrabold text-emerald-700">+ {Number(s.amountEur).toFixed(2)} EUR</span>
+                </div>
+                <p className="text-xs text-slate-600">{s.description}</p>
+                <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                  <span>Číslo rozhodnutia: {s.documentCode || 'FEI-STIP-2026'}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">{s.status}</span>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
+
+      {/* Elektronické žiadosti študenta na študijné oddelenie priamo v E-schránke */}
+      <StudentRequestsModule
+        user={user}
+        requests={studentRequests}
+        onRefresh={onRefresh}
+        notify={notify}
+      />
     </div>
   );
 };
@@ -1883,18 +1925,16 @@ interface ReportsProps {
   grades: Grade[];
 }
 
-export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets }) => {
-  const currentSheet = sheets[0];
-
+export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets, grades }) => {
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <div className="no-print bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-1">
           <Printer className="w-5 h-5 text-blue-600" />
           Tlačové zostavy a úradné potvrdenia (MAIS TUKE)
         </h2>
         <p className="text-xs text-slate-500 mb-6">
-          Generovanie úradných dokumentov s elektronickou pečaťou TUKE, výpisov výsledkov štúdia a kalendárových exportov.
+          Generovanie úradných dokumentov s elektronickou pečaťou TUKE, QR kódom overenia pravosti, výpisov známok a kalendárových exportov.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1921,7 +1961,7 @@ export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets }) => {
           <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center mb-3">
-                <Calendar className="w-5 h-5" />
+                <Calendar className="w-4 h-4" />
               </div>
               <h3 className="font-bold text-sm text-slate-900">Osobný rozvrh hodín (iCalendar .ics)</h3>
               <p className="text-xs text-slate-500 mt-1">
@@ -1937,57 +1977,29 @@ export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets }) => {
             </a>
           </div>
 
-          <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between">
+          <div className="p-5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
-                <Printer className="w-5 h-5" />
+                <QrCode className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-sm text-slate-900">Potvrdenie o návšteve školy</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Potvrdenie pre dopravcov (ZSSK / MHD), zdravotnú poisťovňu, Sociálnu poisťovňu a zamestnávateľa.
+              <h3 className="font-bold text-sm text-slate-900">Potvrdenie o návšteve školy (QR + Pečiatka)</h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Úradné potvrdenie A4 s QR verifikáciou pre dopravcov (ZSSK / MHD), poisťovne, políciu a zamestnávateľa.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => window.print()}
-              className="mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+              className="mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-sm"
             >
-              <Printer className="w-4 h-4" /> Vytlačiť potvrdenie o štúdiu
+              <Printer className="w-4 h-4" /> Vytlačiť potvrdenie (A4 PDF)
             </button>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 shadow-sm">
-        <div className="max-w-3xl mx-auto space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                Technická univerzita v Košiciach • Letná 1/9, 042 00 Košice
-              </div>
-              <h3 className="text-lg font-extrabold text-slate-900 mt-0.5">
-                POTVRDENIE O NÁVŠTEVE VYSOKEJ ŠKOLY (2026/2027)
-              </h3>
-            </div>
-            <span className="px-3 py-1 rounded bg-slate-100 text-slate-700 font-mono text-xs">
-              ID: TUKE-FEI-{user.personalNumber}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 text-xs text-slate-700 py-2">
-            <div>Meno a priezvisko: <strong>{user.fullName}</strong></div>
-            <div>Osobné číslo študenta: <strong>{user.personalNumber}</strong></div>
-            <div>Fakulta: <strong>Fakulta elektrotechniky a informatiky (FEI TUKE)</strong></div>
-            <div>Študijný program: <strong>{currentSheet?.studyProgramCode || 'INFORMATIKA-ING'} (Denná forma)</strong></div>
-            <div>Stupeň a ročník štúdia: <strong>II. stupeň (Ing.), {currentSheet?.studyYear || 1}. ročník</strong></div>
-            <div>Počet zapísaných predmetov: <strong>{currentSheet?.registeredCourses?.length || 5} predmetov ({currentSheet?.plannedCredits || 28} ECTS)</strong></div>
-          </div>
-
-          <p className="text-xs text-slate-500 pt-2 border-t border-slate-200">
-            Technická univerzita v Košiciach potvrdzuje, že vyššie uvedený študent je v akademickom roku 2026/2027 riadne
-            zapísaný na štúdium v zmysle zákona č. 131/2002 Z. z. o vysokých školách.
-          </p>
-        </div>
-      </div>
+      {/* Oficiálny hárok potvrdenia s QR kódom, okrúhlou pečiatkou a podpisom */}
+      <OfficialStudyCertificate user={user} sheets={sheets} grades={grades} />
     </div>
   );
 };
