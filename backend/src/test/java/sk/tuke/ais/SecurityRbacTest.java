@@ -1,0 +1,134 @@
+package sk.tuke.ais;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import sk.tuke.ais.api.CourseController;
+import sk.tuke.ais.api.GradeController;
+import sk.tuke.ais.api.GradeResponse;
+import sk.tuke.ais.config.SecurityConfig;
+import sk.tuke.ais.modules.study.EnrollmentSheetResponse;
+import sk.tuke.ais.modules.study.StudyAgendaController;
+import sk.tuke.ais.modules.study.StudyAgendaService;
+import sk.tuke.ais.security.AisAuthorizationService;
+import sk.tuke.ais.security.JwtService;
+import sk.tuke.ais.service.CourseService;
+import sk.tuke.ais.service.GradeService;
+import sk.tuke.ais.service.PdfExportService;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = {CourseController.class, GradeController.class, StudyAgendaController.class})
+@Import({SecurityConfig.class, JwtService.class, AisAuthorizationService.class})
+class SecurityRbacTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @MockBean
+    private CourseService courseService;
+
+    @MockBean
+    private GradeService gradeService;
+
+    @MockBean
+    private PdfExportService pdfExportService;
+
+    @MockBean
+    private StudyAgendaService studyAgendaService;
+
+    @Test
+    void protectedEndpoint_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/courses"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void student_cannotGradeOrCreateCourse_returns403() throws Exception {
+        String studentToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+
+        mockMvc.perform(post("/api/grades")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":1,\"courseId\":1,\"zapocetPoints\":35,\"skuskaPoints\":50,\"academicYear\":\"2026/2027\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(post("/api/courses")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"TEST1\",\"name\":\"Test Course\",\"type\":\"Povinné\",\"semester\":\"Zimný semester\",\"credits\":5,\"capacity\":30,\"midtermMaxPoints\":40,\"finalExamMaxPoints\":60}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void student_cannotReadOtherStudentsGrades_idorBlockedWith403() throws Exception {
+        String studentOneToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+
+        when(gradeService.getStudentGrades(1L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/grades/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentOneToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/grades/2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentOneToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void teacher_canGrantGrade_returns200() throws Exception {
+        String teacherToken = jwtService.generateToken(8L, "TEACHER", "TEACHER");
+        when(gradeService.grantGrade(any())).thenReturn(
+                new GradeResponse(10L, 1L, "ATIK1", "Aktuálne trendy", 6, 87, "B", "2026/2027", 35, 52, false));
+
+        mockMvc.perform(post("/api/grades")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":1,\"courseId\":1,\"zapocetPoints\":35,\"skuskaPoints\":52,\"academicYear\":\"2026/2027\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gradeValue").value("B"));
+    }
+
+    @Test
+    void student_cannotApproveEnrollmentSheet_butRegistrarCan() throws Exception {
+        String studentToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+        String registrarToken = jwtService.generateToken(9L, "REGISTRAR", "REGISTRAR");
+
+        EnrollmentSheetResponse approved = new EnrollmentSheetResponse(
+                1L, 1L, "Jana Uhliarová", "AIS2026001", "INFORMATIKA-ING", "FEI",
+                "2026/2027", 1, "SCHVALENY", 24, 18, 1.35, "OK", "Mgr. Kováčová",
+                Instant.now(), Instant.now(), List.of());
+        when(studyAgendaService.decideSheet(1L, "APPROVE", "OK", "Mgr. Kováčová")).thenReturn(approved);
+
+        mockMvc.perform(post("/api/enrollment-sheets/1/decision")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"APPROVE\",\"comment\":\"OK\",\"actorName\":\"Hacker\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/enrollment-sheets/1/decision")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + registrarToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"APPROVE\",\"comment\":\"OK\",\"actorName\":\"Mgr. Kováčová\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHVALENY"));
+    }
+}

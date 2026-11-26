@@ -3,6 +3,7 @@ package sk.tuke.ais.api;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +22,7 @@ public class WaitlistController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #request.studentId())")
     public Map<String, String> join(@Valid @RequestBody WaitlistRequest request) {
         waitlistService.join(request);
         return Map.of("message", "Boli ste zaradený na náhradnícky zoznam.");

@@ -2,7 +2,10 @@ package sk.tuke.ais.modules.portal;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import sk.tuke.ais.security.AisAuthorizationService;
 
 import java.util.List;
 import java.util.Map;
@@ -13,19 +16,28 @@ import java.util.Map;
 public class MaisPortalController {
 
     private final MaisPortalService portalService;
+    private final AisAuthorizationService aisAuth;
 
     @GetMapping("/dormitories")
-    public List<MaisPortalService.DormitoryDto> getDormitories(@RequestParam(required = false) Long studentId) {
-        return portalService.getDormitoryApplications(studentId);
+    @PreAuthorize("#studentId == null or @aisAuth.isSelfOrStaff(authentication, #studentId)")
+    public List<MaisPortalService.DormitoryDto> getDormitories(
+            @RequestParam(required = false) Long studentId,
+            Authentication authentication) {
+        Long scopedStudentId = aisAuth.isStaff(authentication)
+                ? studentId
+                : aisAuth.currentStudentId(authentication);
+        return portalService.getDormitoryApplications(scopedStudentId);
     }
 
     @PostMapping("/dormitories")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #request.studentId())")
     public MaisPortalService.DormitoryDto applyDormitory(@RequestBody MaisPortalService.CreateDormitoryRequest request) {
         return portalService.submitDormitoryApplication(request);
     }
 
     @PostMapping("/dormitories/{id}/decision")
+    @PreAuthorize("hasAnyRole('REGISTRAR', 'ADMIN')")
     public MaisPortalService.DormitoryDto decideDormitory(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
@@ -39,16 +51,24 @@ public class MaisPortalController {
 
     @PostMapping("/surveys")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #request.studentId())")
     public MaisPortalService.SurveyDto submitSurvey(@RequestBody MaisPortalService.CreateSurveyRequest request) {
         return portalService.submitSurvey(request);
     }
 
     @GetMapping("/finance")
-    public List<MaisPortalService.FinanceDto> getFinance(@RequestParam(required = false) Long studentId) {
-        return portalService.getFinanceRecords(studentId);
+    @PreAuthorize("#studentId == null or @aisAuth.isSelfOrStaff(authentication, #studentId)")
+    public List<MaisPortalService.FinanceDto> getFinance(
+            @RequestParam(required = false) Long studentId,
+            Authentication authentication) {
+        Long scopedStudentId = aisAuth.isStaff(authentication)
+                ? studentId
+                : aisAuth.currentStudentId(authentication);
+        return portalService.getFinanceRecords(scopedStudentId);
     }
 
     @PostMapping("/finance/{id}/pay")
+    @PreAuthorize("@aisAuth.canPayFinance(authentication, #id)")
     public MaisPortalService.FinanceDto payFee(@PathVariable Long id) {
         return portalService.payFee(id);
     }
@@ -60,22 +80,31 @@ public class MaisPortalController {
 
     @PostMapping("/announcements")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
     public MaisPortalService.AnnouncementDto createAnnouncement(@RequestBody MaisPortalService.CreateAnnouncementRequest request) {
         return portalService.createAnnouncement(request);
     }
 
     @GetMapping("/requests")
-    public List<MaisPortalService.StudentRequestDto> getStudentRequests(@RequestParam(required = false) Long studentId) {
-        return portalService.getStudentRequests(studentId);
+    @PreAuthorize("#studentId == null or @aisAuth.isSelfOrStaff(authentication, #studentId)")
+    public List<MaisPortalService.StudentRequestDto> getStudentRequests(
+            @RequestParam(required = false) Long studentId,
+            Authentication authentication) {
+        Long scopedStudentId = aisAuth.isStaff(authentication)
+                ? studentId
+                : aisAuth.currentStudentId(authentication);
+        return portalService.getStudentRequests(scopedStudentId);
     }
 
     @PostMapping("/requests")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #request.studentId())")
     public MaisPortalService.StudentRequestDto submitStudentRequest(@RequestBody MaisPortalService.CreateStudentRequest request) {
         return portalService.submitStudentRequest(request);
     }
 
     @PostMapping("/requests/{id}/decision")
+    @PreAuthorize("hasAnyRole('REGISTRAR', 'ADMIN')")
     public MaisPortalService.StudentRequestDto decideStudentRequest(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {

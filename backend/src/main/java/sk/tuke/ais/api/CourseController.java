@@ -3,6 +3,7 @@ package sk.tuke.ais.api;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,17 +31,20 @@ public class CourseController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'REGISTRAR')")
     public CourseResponse createCourse(@Valid @RequestBody CourseRequest request) {
         return courseService.createCourse(request);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'REGISTRAR')")
     public CourseResponse updateCourse(@PathVariable Long id, @Valid @RequestBody CourseRequest request) {
         return courseService.updateCourse(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'REGISTRAR')")
     public void deleteCourse(@PathVariable Long id) {
         courseService.deleteCourse(id);
     }

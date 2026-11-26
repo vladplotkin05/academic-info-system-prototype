@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import sk.tuke.ais.domain.Student;
@@ -53,6 +54,7 @@ public class OrganizationController {
 
     @GetMapping("/users")
     @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('ADMIN', 'REGISTRAR', 'TEACHER')")
     public List<UserSummaryDto> getUsers() {
         return studentRepository.findAll().stream()
                 .map(u -> new UserSummaryDto(
@@ -72,6 +74,7 @@ public class OrganizationController {
     @PostMapping("/study-programs")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'REGISTRAR')")
     public OrganizationOverviewResponse.StudyProgramDto createStudyProgram(
             @Valid @RequestBody CreateStudyProgramRequest request) {
         Faculty faculty = facultyRepository.findByCode(request.facultyCode())

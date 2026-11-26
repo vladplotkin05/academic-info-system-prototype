@@ -16,6 +16,7 @@ import sk.tuke.ais.exception.AlreadyEnrolledException;
 import sk.tuke.ais.exception.CourseFullException;
 import sk.tuke.ais.exception.CourseNotFoundException;
 import sk.tuke.ais.exception.EnrollmentNotFoundException;
+import sk.tuke.ais.exception.PrerequisiteNotMetException;
 import sk.tuke.ais.exception.StudentNotFoundException;
 import sk.tuke.ais.repository.CourseRepository;
 import sk.tuke.ais.repository.EnrollmentRepository;
@@ -36,6 +37,8 @@ public class EnrollmentService {
     /** Stavy, pri ktorých už nemožno predmet zapísať znova. */
     private static final Set<EnrollmentStatus> BLOCKING_STATUSES =
             EnumSet.of(EnrollmentStatus.ENROLLED, EnrollmentStatus.COMPLETED);
+
+    private static final Set<String> PASSING_GRADES = Set.of("A", "B", "C", "D", "E");
 
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
@@ -72,6 +75,20 @@ public class EnrollmentService {
         enrollmentRepository
                 .findFirstByStudentIdAndCourseIdAndStatusIn(studentId, courseId, EnumSet.of(EnrollmentStatus.COMPLETED))
                 .ifPresent(enrollmentRepository::delete);
+
+        // Prerekvizity: vyžaduje sa úspešná známka A–E z každého povinného prerekvizitného predmetu.
+        Set<Course> required = course.getPrerequisites();
+        if (!required.isEmpty()) {
+            List<String> missing = required.stream()
+                    .filter(prerequisite -> !gradeRepository.existsByStudent_IdAndCourse_IdAndGradeValueIn(
+                            studentId, prerequisite.getId(), PASSING_GRADES))
+                    .map(Course::getCode)
+                    .sorted()
+                    .toList();
+            if (!missing.isEmpty()) {
+                throw new PrerequisiteNotMetException(course.getCode(), missing);
+            }
+        }
 
         long occupied = enrollmentRepository.countByCourseIdAndStatus(courseId, EnrollmentStatus.ENROLLED);
         if (occupied >= course.getCapacity()) {

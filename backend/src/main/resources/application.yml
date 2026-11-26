@@ -64,6 +64,11 @@ server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework
 
+ais:
+  security:
+    jwt-secret: ${JWT_SECRET:ais-tuke-2026-default-hmac-sha256-signing-secret-key-please-override}
+    jwt-expiration-seconds: ${JWT_EXPIRATION_SECONDS:43200}
+
 logging:
   level:
     root: ${LOG_LEVEL:INFO}

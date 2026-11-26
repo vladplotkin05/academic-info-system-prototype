@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -27,6 +28,7 @@ public class ThesisController {
 
     @PostMapping("/topics")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
     public ThesisService.ThesisTopicDto createTopic(@RequestBody ThesisService.CreateTopicRequest request) {
         return thesisService.createTopic(request);
     }
@@ -37,12 +39,14 @@ public class ThesisController {
     }
 
     @GetMapping("/student/{studentId}")
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #studentId)")
     public ThesisService.ThesisDto getStudentThesis(@PathVariable Long studentId) {
         return thesisService.getStudentThesis(studentId);
     }
 
     @PostMapping("/topics/{topicId}/assign")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #payload.get('studentId'))")
     public ThesisService.ThesisDto assignTopic(
             @PathVariable Long topicId,
             @RequestBody Map<String, Long> payload) {
@@ -50,6 +54,7 @@ public class ThesisController {
     }
 
     @PostMapping("/{thesisId}/submit")
+    @PreAuthorize("@aisAuth.canSubmitThesis(authentication, #thesisId)")
     public ThesisService.ThesisDto submitWork(
             @PathVariable Long thesisId,
             @RequestBody ThesisService.SubmitThesisRequest request) {
@@ -57,6 +62,7 @@ public class ThesisController {
     }
 
     @PostMapping(value = "/{thesisId}/upload-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@aisAuth.canSubmitThesis(authentication, #thesisId)")
     public ThesisService.ThesisDto uploadPdf(
             @PathVariable Long thesisId,
             @RequestParam("file") MultipartFile file,
@@ -113,6 +119,7 @@ public class ThesisController {
     }
 
     @PostMapping("/{thesisId}/reviews")
+    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
     public ThesisService.ThesisDto submitReview(
             @PathVariable Long thesisId,
             @RequestBody ThesisService.SubmitReviewRequest request) {
@@ -120,6 +127,7 @@ public class ThesisController {
     }
 
     @PostMapping("/{thesisId}/defense")
+    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
     public ThesisService.ThesisDto evaluateDefense(
             @PathVariable Long thesisId,
             @RequestBody ThesisService.DefenseEvaluationRequest request) {
