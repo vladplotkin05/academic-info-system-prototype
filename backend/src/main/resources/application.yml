@@ -66,7 +66,7 @@ server:
 
 ais:
   security:
-    jwt-secret: ${JWT_SECRET:ais-tuke-2026-default-hmac-sha256-signing-secret-key-please-override}
+    jwt-secret: ${JWT_SECRET}
     jwt-expiration-seconds: ${JWT_EXPIRATION_SECONDS:43200}
 
 logging:

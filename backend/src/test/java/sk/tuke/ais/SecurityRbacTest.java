@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.TestPropertySource;
 import sk.tuke.ais.api.CourseController;
 import sk.tuke.ais.api.GradeController;
 import sk.tuke.ais.api.GradeResponse;
@@ -15,6 +16,8 @@ import sk.tuke.ais.config.SecurityConfig;
 import sk.tuke.ais.modules.study.EnrollmentSheetResponse;
 import sk.tuke.ais.modules.study.StudyAgendaController;
 import sk.tuke.ais.modules.study.StudyAgendaService;
+import sk.tuke.ais.modules.portal.MaisPortalController;
+import sk.tuke.ais.modules.portal.MaisPortalService;
 import sk.tuke.ais.security.AisAuthorizationService;
 import sk.tuke.ais.security.JwtService;
 import sk.tuke.ais.service.CourseService;
@@ -31,8 +34,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {CourseController.class, GradeController.class, StudyAgendaController.class})
+@WebMvcTest(controllers = {CourseController.class, GradeController.class, StudyAgendaController.class, MaisPortalController.class})
 @Import({SecurityConfig.class, JwtService.class, AisAuthorizationService.class})
+@TestPropertySource(properties = "ais.security.jwt-secret=test-secret-for-security-rbac-tests")
 class SecurityRbacTest {
 
     @Autowired
@@ -53,11 +57,34 @@ class SecurityRbacTest {
     @MockBean
     private StudyAgendaService studyAgendaService;
 
+    @MockBean
+    private MaisPortalService maisPortalService;
+
     @Test
     void protectedEndpoint_withoutToken_returns401() throws Exception {
         mockMvc.perform(get("/api/courses"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(get("/api/portal/finance"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/portal/surveys"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void student_canOnlyReadOwnSurveyResponses() throws Exception {
+        String studentToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+        when(maisPortalService.getSurveys(1L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/portal/surveys")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/portal/surveys?studentId=2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
     }
 
     @Test

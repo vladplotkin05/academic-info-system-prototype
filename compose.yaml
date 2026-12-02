@@ -26,7 +26,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-ais_password}
       SERVER_PORT: 8080
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
-      JWT_SECRET: ${JWT_SECRET:-ais-tuke-2026-default-hmac-sha256-signing-secret-key-please-override}
+      JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in the environment or .env file}
     depends_on:
       db:
         condition: service_healthy

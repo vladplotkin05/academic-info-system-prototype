@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.TestPropertySource;
 import sk.tuke.ais.api.EnrollmentController;
 import sk.tuke.ais.api.EnrollmentResponse;
 import sk.tuke.ais.config.SecurityConfig;
@@ -31,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = EnrollmentController.class)
 @Import({SecurityConfig.class, JwtService.class, AisAuthorizationService.class})
+@TestPropertySource(properties = "ais.security.jwt-secret=test-secret-for-enrollment-controller-tests")
 class EnrollmentControllerTest {
 
     @Autowired

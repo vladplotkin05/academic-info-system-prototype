@@ -7,6 +7,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import sk.tuke.ais.api.AuthController;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -76,5 +78,23 @@ class AuthControllerTest {
         ProblemDetail body = assertInstanceOf(ProblemDetail.class, response.getBody());
         assertEquals(401, body.getStatus());
         assertEquals("Prihlásenie zlyhalo", body.getTitle());
+    }
+
+    @Test
+    void currentUser_whenPrincipalExists_returnsSessionDataWithoutToken() {
+        Student student = new Student("AIS2026001", "Jana", "Uhliarová", passwordEncoder.encode("heslo123"));
+        student.setId(1L);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
+        AuthController controller = new AuthController(studentRepository, passwordEncoder, jwtService);
+        var authentication = new UsernamePasswordAuthenticationToken(
+                new AisUserPrincipal(1L, "AIS2026001", "STUDENT"), null);
+
+        ResponseEntity<?> response = controller.currentUser(authentication);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        LoginResponse body = assertInstanceOf(LoginResponse.class, response.getBody());
+        assertEquals("STUDENT", body.role());
+        assertEquals("AIS2026001", body.personalNumber());
+        assertNull(body.token());
     }
 }

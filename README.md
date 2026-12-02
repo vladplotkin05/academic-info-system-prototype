@@ -48,9 +48,27 @@ ais-tuke-backend/
 
 ## Rýchly štart (Docker Compose z koreňa projektu)
 
+Set a private random signing key first.
+
+PowerShell:
+
+```powershell
+$env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+macOS / Linux:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 32)"
+```
+
+Then start the stack:
+
 ```bash
 docker compose up --build
 ```
+
+For deployment, configure `JWT_SECRET` as a private environment variable. Do not use a public example value or commit the secret to the repository.
 
 Po spustení:
 - **Frontend UI (React SPA):** `http://localhost:3000`

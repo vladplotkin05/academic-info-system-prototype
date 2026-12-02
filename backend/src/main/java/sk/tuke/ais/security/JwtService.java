@@ -27,7 +27,7 @@ public class JwtService {
     private final long expirationSeconds;
 
     public JwtService(
-            @Value("${ais.security.jwt-secret:ais-tuke-2026-default-hmac-sha256-signing-secret-key-please-override}") String secret,
+            @Value("${ais.security.jwt-secret}") String secret,
             @Value("${ais.security.jwt-expiration-seconds:43200}") long expirationSeconds) {
         this.signingKey = sha256(secret);
         this.expirationSeconds = expirationSeconds > 0 ? expirationSeconds : 43200L;

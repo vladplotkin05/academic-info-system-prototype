@@ -45,8 +45,14 @@ public class MaisPortalController {
     }
 
     @GetMapping("/surveys")
-    public List<MaisPortalService.SurveyDto> getSurveys(@RequestParam(required = false) Long studentId) {
-        return portalService.getSurveys(studentId);
+    @PreAuthorize("#studentId == null or @aisAuth.isSelfOrStaff(authentication, #studentId)")
+    public List<MaisPortalService.SurveyDto> getSurveys(
+            @RequestParam(required = false) Long studentId,
+            Authentication authentication) {
+        Long scopedStudentId = aisAuth.isStaff(authentication)
+                ? studentId
+                : aisAuth.currentStudentId(authentication);
+        return portalService.getSurveys(scopedStudentId);
     }
 
     @PostMapping("/surveys")
