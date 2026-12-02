@@ -20,7 +20,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, downloadProtectedFile } from '../api/client';
 import {
   Course,
   EnrollmentSheet,
@@ -1739,12 +1739,17 @@ export const AssignmentsSubmissionsModule: React.FC<AssignmentsModuleProps> = ({
                     </div>
                   </div>
 
-                  <a
-                    href={`/api/submissions/${sub.id}/download`}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadProtectedFile(`/api/submissions/${sub.id}/download`, sub.fileName).catch((err) =>
+                        notify('error', err.message)
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" /> Stiahnuť súbor
-                  </a>
+                  </button>
                 </div>
 
                 {sub.studentNote && (

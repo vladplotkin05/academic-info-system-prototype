@@ -22,7 +22,7 @@ import {
   Mail,
   Building2,
 } from 'lucide-react';
-import { apiFetch } from './api/client';
+import { apiFetch, downloadProtectedFile, setAuthToken } from './api/client';
 import {
   AnnouncementItem,
   AuditLogEntry,
@@ -511,11 +511,19 @@ export function App() {
       const raw = localStorage.getItem(SESSION_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as SessionUser;
+        if (!parsed?.token) {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          setAuthToken(null);
+          setUser(null);
+          return;
+        }
+        setAuthToken(parsed.token);
         setUser(parsed);
         await loadAllData(parsed);
       }
     } catch {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      setAuthToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -562,7 +570,7 @@ export function App() {
         apiFetch<EnrollmentSheet[]>('/api/enrollment-sheets').catch(() => []),
         apiFetch<ThesisTopic[]>('/api/theses/topics').catch(() => []),
         apiFetch<Thesis[]>('/api/theses').catch(() => []),
-        apiFetch<OrganizationOverview>('/api/organization/overview').catch(() => null),
+        apiFetch<OrganizationOverview>('/api/organization').catch(() => null),
         apiFetch<NotificationItem[]>(`/api/notifications/${currentUser.studentId}`).catch(() => []),
         apiFetch<DormitoryApplication[]>('/api/portal/dormitories').catch(() => []),
         apiFetch<CourseSurvey[]>('/api/portal/surveys').catch(() => []),
@@ -653,6 +661,13 @@ export function App() {
 
   useEffect(() => {
     checkSession();
+    const onUnauthorized = () => {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      setAuthToken(null);
+      setUser(null);
+    };
+    window.addEventListener('ais:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('ais:unauthorized', onUnauthorized);
   }, []);
 
   const selectTeacherStudent = async (nextStudentId: number) => {
@@ -717,6 +732,7 @@ export function App() {
               role: 'UBYTOVACKA',
             }
           : loggedIn;
+      setAuthToken(finalUser.token);
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(finalUser));
       setUser(finalUser);
       if (finalUser.role === 'UBYTOVACKA') {
@@ -726,25 +742,13 @@ export function App() {
       }
       await loadAllData(finalUser);
     } catch (err: any) {
-      if (trimmedUser.toUpperCase() === 'UBYTOVACKA' && password === 'ubyt123') {
-        const fallbackUbytovacka: SessionUser = {
-          studentId: 1,
-          personalNumber: 'UBYTOVACKA',
-          fullName: 'Bc. Katarína Horváthová (Ubytovačka ŠDaJ)',
-          role: 'UBYTOVACKA',
-        };
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fallbackUbytovacka));
-        setUser(fallbackUbytovacka);
-        setActiveTab('ubytovanie');
-        await loadAllData(fallbackUbytovacka);
-        return;
-      }
       setAuthError(err.message || 'Nesprávne osobné číslo alebo heslo');
     }
   };
 
   const handleLogout = async () => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    setAuthToken(null);
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setUser(null);
   };
@@ -812,20 +816,12 @@ export function App() {
   const handleDownloadIcs = async () => {
     if (!user) return;
     try {
-      const response = await fetch(`/api/timetable/${user.studentId}/export`);
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `rozvrh_${user.personalNumber}.ics`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        notify('success', 'Súbor rozvrhu (.ics) bol stiahnutý.');
-        return;
-      }
+      await downloadProtectedFile(
+        `/api/timetable/${user.studentId}/export`,
+        `rozvrh_${user.personalNumber}.ics`
+      );
+      notify('success', 'Súbor rozvrhu (.ics) bol stiahnutý.');
+      return;
     } catch {
       // Fallback client-side .ics generation
     }
@@ -2560,14 +2556,18 @@ export function App() {
                       </p>
                     )}
                   </div>
-                  <a
-                    href={`/api/grades/${user.role === 'STUDENT' ? user.studentId : gradeStudentId}/export-pdf`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = user.role === 'STUDENT' ? user.studentId : gradeStudentId;
+                      downloadProtectedFile(`/api/grades/${targetId}/export-pdf`, 'vypis_znamok.pdf').catch((err) =>
+                        notify('error', err.message)
+                      );
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
                   >
                     <Download className="w-3.5 h-3.5" /> PDF Výpis známok
-                  </a>
+                  </button>
                 </div>
 
                 {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
@@ -3732,7 +3732,7 @@ export function App() {
         {/* TAB: TLAČOVÉ ZOSTAVY                               */}
         {/* -------------------------------------------------- */}
         {activeTab === 'tlacove_zostavy' && (
-          <ReportsModule user={user} sheets={sheets} grades={grades} />
+          <ReportsModule user={user} sheets={sheets} grades={grades} notify={notify} />
         )}
 
         {/* -------------------------------------------------- */}

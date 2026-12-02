@@ -30,7 +30,7 @@ import {
   StudentRequestItem,
 } from '../types/ais';
 import { OfficialStudyCertificate, PayBySquareModal, StudentRequestsModule } from './MaisAdvancedFeatures';
-import { apiFetch } from '../api/client';
+import { apiFetch, downloadProtectedFile } from '../api/client';
 
 // ==========================================
 // 1. UBYTOVANIE (Študentské domovy TUKE — Kompletný modul)
@@ -1923,9 +1923,10 @@ interface ReportsProps {
   user: SessionUser;
   sheets: EnrollmentSheet[];
   grades: Grade[];
+  notify?: (type: 'success' | 'error', msg: string) => void;
 }
 
-export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets, grades }) => {
+export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets, grades, notify }) => {
   return (
     <div className="space-y-6">
       <div className="no-print bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
@@ -1948,14 +1949,17 @@ export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets, grades }) 
                 Oficiálny prehľad absolvovaných predmetov, získaných kreditov ECTS a váženého študijného priemeru.
               </p>
             </div>
-            <a
-              href={`/api/grades/${user.studentId}/export-pdf`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() =>
+                downloadProtectedFile(`/api/grades/${user.studentId}/export-pdf`, 'vypis_znamok.pdf').catch((err) =>
+                  notify?.('error', err.message)
+                )
+              }
               className="mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
             >
               <Download className="w-4 h-4" /> Stiahnuť PDF výpis známok
-            </a>
+            </button>
           </div>
 
           <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between">
@@ -1968,13 +1972,17 @@ export const ReportsModule: React.FC<ReportsProps> = ({ user, sheets, grades }) 
                 Export rozvrhu hodín pre Google Calendar, Apple Calendar alebo Microsoft Outlook.
               </p>
             </div>
-            <a
-              href={`/api/timetable/${user.studentId}/export`}
-              download="rozvrh_tuke.ics"
+            <button
+              type="button"
+              onClick={() =>
+                downloadProtectedFile(`/api/timetable/${user.studentId}/export`, 'rozvrh_tuke.ics').catch((err) =>
+                  notify?.('error', err.message)
+                )
+              }
               className="mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold"
             >
               <Download className="w-4 h-4" /> Exportovať rozvrh (.ics)
-            </a>
+            </button>
           </div>
 
           <div className="p-5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-col justify-between">

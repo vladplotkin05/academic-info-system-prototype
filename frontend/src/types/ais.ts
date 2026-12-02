@@ -9,6 +9,7 @@ export interface SessionUser {
   studyProgramCode?: string;
   studyYear?: number;
   titles?: string | null;
+  token?: string;
 }
 
 export interface Course {

@@ -19,7 +19,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, downloadProtectedFile } from '../api/client';
 import { SessionUser, Thesis, ThesisTopic } from '../types/ais';
 
 interface ThesisPortalProps {
@@ -1071,12 +1071,18 @@ export const ThesisPortalModule: React.FC<ThesisPortalProps> = ({
 
                     <div className="flex flex-wrap items-center gap-2">
                       {th.fileName && (
-                        <a
-                          href={`/api/theses/${th.id}/download-pdf`}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadProtectedFile(
+                              `/api/theses/${th.id}/download-pdf`,
+                              th.fileName || 'Zaverecna_praca_TUKE.pdf'
+                            ).catch((err) => notify('error', err.message))
+                          }
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm"
                         >
                           <Download className="w-3.5 h-3.5" /> Stiahnuť PDF ({th.fileName})
-                        </a>
+                        </button>
                       )}
                       <span
                         className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold ${
@@ -2133,9 +2139,10 @@ export const ThesisPortalModule: React.FC<ThesisPortalProps> = ({
                 Archívny súbor: <strong>{detailArchiveItem.fileName}</strong>
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={
-                    detailArchiveItem.numericThesisId
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = detailArchiveItem.numericThesisId
                       ? `/api/theses/${detailArchiveItem.numericThesisId}/download-pdf`
                       : `/api/theses/archive-pdf?${new URLSearchParams({
                           titleSk: detailArchiveItem.titleSk,
@@ -2153,12 +2160,15 @@ export const ThesisPortalModule: React.FC<ThesisPortalProps> = ({
                           abstractSk: detailArchiveItem.abstractSk,
                           keywords: detailArchiveItem.keywords.join(', '),
                           fileName: detailArchiveItem.fileName,
-                        }).toString()}`
-                  }
+                        }).toString()}`;
+                    downloadProtectedFile(url, detailArchiveItem.fileName).catch((err) =>
+                      notify('error', err.message)
+                    );
+                  }}
                   className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" /> Stiahnuť PDF dokument z CRZP
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDetailArchiveItem(null)}
