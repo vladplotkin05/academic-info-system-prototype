@@ -47,9 +47,9 @@ public class SubmissionService {
                 .orElseThrow(() -> new CourseNotFoundException(courseId));
 
         try {
-            byte[] bytes = file.getBytes();
-            String contentType = detectContentType(file.getContentType(), fileName, bytes);
-            Submission submission = new Submission(student, course, fileName, contentType, bytes);
+            String contentType = file.getContentType() == null || file.getContentType().isBlank()
+                    ? "application/octet-stream" : file.getContentType();
+            Submission submission = new Submission(student, course, fileName, contentType, file.getBytes());
             submission.setAssignmentTitle(
                     assignmentTitle != null && !assignmentTitle.isBlank() ? assignmentTitle.trim() : "Semestrálne zadanie");
             if (studentNote != null && !studentNote.isBlank()) {
