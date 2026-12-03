@@ -54,17 +54,18 @@ public class MaisPortalService {
                 ? new BigDecimal("96.00")
                 : new BigDecimal("88.50");
 
-        DormitoryApplication saved = dormitoryRepository.save(new DormitoryApplication(
-                student,
-                "2026/2027",
-                request.dormitoryName(),
-                request.roomType(),
-                request.distanceKm(),
-                points,
-                price,
-                "PODANA",
-                null
-        ));
+        DormitoryApplication application = dormitoryRepository
+                .findFirstByStudent_IdAndAcademicYearAndStatusInOrderByCreatedAtDesc(
+                        student.getId(), "2026/2027", List.of("PODANA", "SPRACOVANA"))
+                .orElseGet(() -> new DormitoryApplication(student, "2026/2027", request.dormitoryName(),
+                        request.roomType(), request.distanceKm(), points, price, "PODANA", request.assignedRoom()));
+        application.setDormitoryName(request.dormitoryName());
+        application.setRoomType(request.roomType());
+        application.setDistanceKm(request.distanceKm());
+        application.setPointsCalculated(points);
+        application.setMonthlyPriceEur(price);
+        application.setAssignedRoom(request.assignedRoom());
+        DormitoryApplication saved = dormitoryRepository.save(application);
 
         auditLogService.record(student.getPersonalNumber(), "STUDENT", "APPLY_DORMITORY",
                 "DormitoryApplication", String.valueOf(saved.getId()),
@@ -74,9 +75,32 @@ public class MaisPortalService {
     }
 
     @Transactional
+    public void updateContactProfile(Long studentId, String phone, String email, String iban) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new StudentNotFoundException(studentId));
+        student.setPhone(phone);
+        student.setEmail(email);
+        student.setIban(iban.replaceAll("\\s", "").toUpperCase());
+    }
+
+    @Transactional(readOnly = true)
+    public ContactProfileDto getContactProfile(Long studentId) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new StudentNotFoundException(studentId));
+        return new ContactProfileDto(student.getPhone(), student.getEmail(), student.getIban());
+    }
+
+    @Transactional
     public DormitoryDto decideDormitory(Long id, String status, String assignedRoom) {
         DormitoryApplication app = dormitoryRepository.findById(id)
                 .orElseThrow(() -> new PortalException("Žiadosť o ubytovanie neexistuje."));
+        if ("PRIDELENE".equalsIgnoreCase(status) && assignedRoom != null && !assignedRoom.isBlank()) {
+            long occupied = dormitoryRepository.countByAssignedRoomIgnoreCaseAndStatusInAndIdNot(
+                    assignedRoom.trim(), List.of("PRIDELENE", "UBYTOVANY"), id);
+            if (occupied >= 2) {
+                throw new PortalException("Izba " + assignedRoom + " je plná (kapacita 2 osoby). Vyberte inú izbu.");
+            }
+        }
         app.setStatus(status);
         if (assignedRoom != null && !assignedRoom.isBlank()) {
             app.setAssignedRoom(assignedRoom);
@@ -290,7 +314,10 @@ public class MaisPortalService {
             Long studentId,
             String dormitoryName,
             String roomType,
-            int distanceKm) {}
+            int distanceKm,
+            String assignedRoom) {}
+
+    public record ContactProfileDto(String phone, String email, String iban) {}
 
     public record SurveyDto(
             Long id,

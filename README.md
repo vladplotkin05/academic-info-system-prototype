@@ -8,6 +8,17 @@ app-url: https://plotkin-ais.student.kpi.fei.tuke.sk
 
 Plnohodnotný modulárny Akademický informačný systém pre Technickú univerzitu v Košiciach (TUKE) postavený na **Java 21 / Spring Boot 3 / PostgreSQL 16** a samostatnom SPA frontende **React 18 / TypeScript / Tailwind CSS (Vite)**.
 
+## Cieľ a hlavné možnosti projektu
+
+Projekt demonštruje, ako možno bežné študijné procesy univerzity spojiť do jedného webového portálu. Používateľ sa prihlási podľa svojej roly a pracuje iba s funkciami, ktoré sú pre danú rolu určené.
+
+- **Študenti:** prezeranie katalógu a zápis predmetov, práca so zápisovým listom, rozvrhom a skúškovými termínmi, prehľad známok a odovzdávanie zadaní.
+- **Vyučujúci:** správa skúškových termínov, zadávanie hodnotení a evidencia tém a hodnotenia záverečných prác.
+- **Študijné oddelenie a administrátori:** spracovanie zápisových listov a žiadostí, správa organizačnej štruktúry a kontrola auditných záznamov.
+- **Študentský portál:** informácie o ubytovaní, oznamy, ankety, notifikácie a elektronická schránka s finančnými záznamami.
+
+Rozhranie komunikuje s REST API, ktoré vykonáva doménové operácie a ukladá údaje do PostgreSQL. Prihlásenie používa JWT a oprávnenia sa kontrolujú na backendových endpointoch. Dáta na lokálny vývoj a ukážky vytvára inicializácia databázy; evidenciu záverečných prác a originality preto treba chápať ako funkcionalitu projektu, nie ako potvrdené napojenie na externý systém CRZP.
+
 ---
 
 ## Štruktúra projektu

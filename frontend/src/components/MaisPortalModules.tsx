@@ -322,7 +322,13 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
   const [selectedRoomNum, setSelectedRoomNum] = useState<string>('412');
 
   // Dotazník žiadateľa (15 kritérií podľa MAIS TUKE)
-  const [qVspPoints, setQVspPoints] = useState<number>(75.82);
+  const [qVspPoints, setQVspPoints] = useState<number>(0);
+  React.useEffect(() => {
+    apiFetch<EnrollmentSheet[]>('/api/enrollment-sheets').then((rows) => {
+      const average = rows[0]?.weightedStudyAverage;
+      if (typeof average === 'number' && average > 0) setQVspPoints(average);
+    }).catch(() => undefined);
+  }, []);
   const [qFinalYear, setQFinalYear] = useState<boolean>(true);
   const [qDistanceKm, setQDistanceKm] = useState<number>(165);
   const [qReprezentacia, setQReprezentacia] = useState<boolean>(false);
@@ -377,17 +383,24 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
     const dormObj = TUKE_DORMS.find((d) => d.code === selectedDormCode) || TUKE_DORMS[0];
     const formattedRoom = `${selectedDormCode}, Blok ${selectedBlock}, izba č. ${selectedRoomNum}, ${selectedFloor}p.`;
     try {
-      await apiFetch('/api/portal/dormitories', {
+      const savedApplication = await apiFetch<DormitoryApplication>('/api/portal/dormitories', {
         method: 'POST',
         body: JSON.stringify({
           studentId: user.studentId,
           dormitoryName: dormObj.name,
           roomType: `Bunka 2+2 (${formattedRoom})`,
           distanceKm: qDistanceKm,
+          assignedRoom: `${selectedBlock}/${selectedRoomNum}`,
         }),
       });
+      setResidents((prev) => prev.filter((resident) => resident.personalNumber !== user.personalNumber));
+      notify('success', `Žiadosť a dotazník (${totalCalculatedPoints.toFixed(2)} b.) boli uložené. Zvolená izba: ${formattedRoom}`);
+      onRefresh();
+      setSubView('PREHĽAD');
+      return savedApplication;
     } catch {
-      // Lokálny fallback
+      notify('error', 'Žiadosť sa nepodarilo uložiť na server. Skontrolujte pripojenie a skúste znova.');
+      return;
     }
 
     setResidents((prev) => {
@@ -428,15 +441,17 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
       return [updatedRecord, ...prev];
     });
 
-    notify(
-      'success',
-      `Žiadosť a dotazník (${totalCalculatedPoints.toFixed(2)} b.) boli uložené. Zvolená izba: ${formattedRoom}`
-    );
-    onRefresh();
-    setSubView('PREHĽAD');
+    notify('success', `Žiadosť a dotazník (${totalCalculatedPoints.toFixed(2)} b.) boli uložené.`);
   };
 
   const handleAssignRoomByStaff = async (appId: number, roomStr: string) => {
+    const occupants = applications.filter((app) => app.id !== appId &&
+      app.assignedRoom?.trim().toLocaleLowerCase() === roomStr.trim().toLocaleLowerCase() &&
+      ['PRIDELENE', 'UBYTOVANY'].includes(app.status)).length;
+    if (occupants >= 2) {
+      notify('error', `Izba ${roomStr} je plná (kapacita 2 osoby). Vyberte inú izbu.`);
+      return;
+    }
     try {
       await apiFetch(`/api/portal/dormitories/${appId}/decision`, {
         method: 'POST',
@@ -938,8 +953,8 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                   min={0}
                   max={100}
                   value={qVspPoints}
-                  onChange={(e) => setQVspPoints(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm"
+                  readOnly
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm bg-slate-100"
                 />
               </div>
 

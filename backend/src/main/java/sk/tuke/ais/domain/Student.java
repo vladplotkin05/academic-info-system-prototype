@@ -39,6 +39,12 @@ public class Student {
     @Column(length = 255)
     private String email;
 
+    @Column(length = 24)
+    private String phone;
+
+    @Column(length = 34)
+    private String iban;
+
     @Column(length = 100)
     private String titles;
 

@@ -363,6 +363,11 @@ const I18N: Record<LangKey, Record<string, string>> = {
 };
 
 const SESSION_STORAGE_KEY = 'ais_tuke_session_user';
+const TAB_KEYS: TabKey[] = ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'];
+const tabFromHash = (): TabKey => {
+  const key = window.location.hash.replace(/^#\/?/, '').split('/')[0] as TabKey;
+  return TAB_KEYS.includes(key) ? key : 'zapis';
+};
 
 const DAYS_CONFIG = [
   { key: 'MONDAY', sk: 'Pondelok', en: 'Monday', ua: 'Понеділок' },
@@ -376,7 +381,16 @@ export function App() {
   const portalRootRef = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('zapis');
+  const [activeTab, setActiveTab] = useState<TabKey>(tabFromHash);
+  useEffect(() => {
+    const syncFromHash = () => setActiveTab(tabFromHash());
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
+  useEffect(() => {
+    const nextHash = `#/${activeTab}`;
+    if (window.location.hash !== nextHash) window.location.hash = nextHash;
+  }, [activeTab]);
   const [zapisSubTab, setZapisSubTab] = useState<ZapisSubTab>('zvolene');
 
   // Filter & sort states for MAIS "Zvolené predmety"
@@ -499,6 +513,11 @@ export function App() {
         setAuthToken(parsed.token);
         setUser(parsed);
         await loadAllData(parsed);
+        apiFetch<{ phone?: string; email?: string; iban?: string }>('/api/portal/profile').then((profile) => {
+          if (profile.phone) setProfilePhone(profile.phone);
+          if (profile.email) setProfilePersonalEmail(profile.email);
+          if (profile.iban) setProfileIban(profile.iban);
+        }).catch(() => undefined);
       }
     } catch {
       localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -1133,6 +1152,13 @@ export function App() {
   };
 
   const enrolledCoursesList = courses.filter((c) => enrolledIds.includes(c.id));
+  const periodEnrolledCourses = enrolledCoursesList.filter((c) => matchesSemester(c.semester, selectedPeriod));
+  const periodCourseIds = new Set(periodEnrolledCourses.map((course) => course.id));
+  const periodGrades = grades.filter((grade) => periodCourseIds.has(grade.courseId));
+  const periodVsp = periodGrades.length
+    ? periodGrades.reduce((sum, grade) => sum + grade.credits * ({ A: 1, B: 1.5, C: 2, D: 2.5, E: 3 }[grade.gradeValue] ?? 4), 0) /
+      periodGrades.reduce((sum, grade) => sum + grade.credits, 0)
+    : 0;
   const filteredEnrolledCourses = sortCourses(
     enrolledCoursesList.filter((c) => {
       const matchSem = matchesSemester(c.semester, selectedPeriod);
@@ -1374,35 +1400,39 @@ export function App() {
           />
         </Suspense>
         {activeTab === 'uvod' && (
+          user.role === 'REGISTRAR' || user.role === 'UBYTOVACKA' ? (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold text-slate-900">Prehľad ubytovania</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Žiadosti celkom</div><div className="text-2xl font-extrabold mt-1">{dormApplications.length}</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Čakajúce na spracovanie</div><div className="text-2xl font-extrabold mt-1">{dormApplications.filter((a) => a.status === 'PODANA' || a.status === 'SPRACOVANA').length}</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Pridelené izby</div><div className="text-2xl font-extrabold mt-1">{dormApplications.filter((a) => a.assignedRoom && ['PRIDELENE', 'UBYTOVANY'].includes(a.status)).length}</div></div>
+            </div>
+            <button type="button" onClick={() => setActiveTab('ubytovanie')} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Otvoriť správu ubytovania</button>
+          </div>
+          ) : (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                <div className="text-xs font-bold text-slate-500 uppercase">Zapísané predmety (2026/2027)</div>
-                <div className="text-2xl font-extrabold text-slate-900 mt-1">{enrolledCoursesList.length} predmetov</div>
+                <div className="text-xs font-bold text-slate-500 uppercase">Zapísané predmety ({selectedPeriod === 'ALL' ? 'ZS + LS' : selectedPeriod} 2026/2027)</div>
+                <div className="text-2xl font-extrabold text-slate-900 mt-1">{periodEnrolledCourses.length} predmetov</div>
                 <div className="text-xs text-blue-600 font-bold mt-1">
-                  Súčet kreditov: {enrolledCoursesList.reduce((s, c) => s + c.credits, 0)} ECTS
+                  Súčet kreditov: {periodEnrolledCourses.reduce((s, c) => s + c.credits, 0)} ECTS
                 </div>
+                <select aria-label="Semester na úvodnej stránke" value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value as 'ZS' | 'LS' | 'ALL')} className="mt-3 border rounded-lg p-2 text-sm"><option value="ZS">ZS</option><option value="LS">LS</option><option value="ALL">Celý akademický rok</option></select>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div className="text-xs font-bold text-slate-500 uppercase">Vážený študijný priemer (VŠP)</div>
                 <div className="text-2xl font-extrabold text-emerald-700 mt-1">
-                  {sheets[0]?.weightedStudyAverage ? sheets[0].weightedStudyAverage.toFixed(2) : '1.25'}
+                  {periodVsp ? periodVsp.toFixed(2) : '—'}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">Nárok na motivačné odborové štipendium</div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                <div className="text-xs font-bold text-slate-500 uppercase">Ubytovanie ŠDaJ TUKE</div>
-                <div className="text-lg font-extrabold text-slate-900 mt-1">
-                  {dormApplications[0]?.dormitoryName || 'ŠD Jedlíkova 9'}
-                </div>
-                <div className="text-xs text-emerald-700 font-bold mt-1">
-                  Stav: {dormApplications[0]?.status || 'UBYTOVANY'} ({dormApplications[0]?.assignedRoom || 'B/412'})
-                </div>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div className="text-xs font-bold text-slate-500 uppercase">Stav zápisného listu</div>
                 <div className="text-lg font-extrabold text-blue-700 mt-1">{sheets[0]?.status || 'SCHVALENY'}</div>
                 <div className="text-xs text-slate-500 mt-1">Študijný program: Informatika (FEI)</div>
+                <div className="text-[11px] text-slate-500 mt-1">Zobrazené výsledky a predmety patria vybranému semestru aktuálneho štúdia. Ukončené Bc. štúdium sa tu samostatne nezobrazuje, ak preň systém neposkytuje historický zápisový list.</div>
               </div>
             </div>
 
@@ -1437,6 +1467,7 @@ export function App() {
               </div>
             </div>
           </div>
+          )
         )}
 
         {/* -------------------------------------------------- */}

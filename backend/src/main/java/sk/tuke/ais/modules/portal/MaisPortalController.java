@@ -5,6 +5,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import sk.tuke.ais.security.AisAuthorizationService;
 
 import java.util.List;
@@ -43,6 +47,25 @@ public class MaisPortalController {
             @RequestBody Map<String, String> body) {
         return portalService.decideDormitory(id, body.getOrDefault("status", "PRIDELENE"), body.get("assignedRoom"));
     }
+
+    @PutMapping("/profile")
+    public void updateOwnProfile(@Valid @RequestBody ContactProfileRequest request, Authentication authentication) {
+        Long studentId = aisAuth.currentStudentId(authentication);
+        if (studentId == null) throw new org.springframework.security.access.AccessDeniedException("Študentský profil nie je dostupný.");
+        portalService.updateContactProfile(studentId, request.phone(), request.email(), request.iban());
+    }
+
+    @GetMapping("/profile")
+    public MaisPortalService.ContactProfileDto getOwnProfile(Authentication authentication) {
+        Long studentId = aisAuth.currentStudentId(authentication);
+        if (studentId == null) throw new org.springframework.security.access.AccessDeniedException("Študentský profil nie je dostupný.");
+        return portalService.getContactProfile(studentId);
+    }
+
+    public record ContactProfileRequest(
+            @NotBlank @Pattern(regexp = "^\\+?[1-9][0-9 ()-]{6,23}$", message = "Telefónne číslo musí byť v medzinárodnom formáte.") String phone,
+            @Email String email,
+            @NotBlank @Pattern(regexp = "(?i)^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$", message = "IBAN nemá platný formát.") String iban) {}
 
     @GetMapping("/surveys")
     @PreAuthorize("#studentId == null or @aisAuth.isSelfOrStaff(authentication, #studentId)")

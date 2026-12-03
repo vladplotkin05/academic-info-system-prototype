@@ -2,6 +2,7 @@ import { CreditCard, UserCheck } from 'lucide-react';
 import type { SessionUser } from '../types/ais';
 import type { PortalHeaderIdentity } from './PortalHeader';
 import { VirtualIsicCardModule } from './MaisAdvancedFeatures';
+import { apiFetch } from '../api/client';
 
 type ProfileSubTab = 'osobne' | 'bankove' | 'isic';
 type Notify = (type: 'success' | 'error', message: string) => void;
@@ -357,10 +358,25 @@ export function StudentProfileModule(props: StudentProfileModuleProps) {
               ) : (
                 /* Pod-karta: Bankové spojenia a úprava kontaktov */
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    notify('success', 'Kontaktné údaje, e-mail a bankové spojenie (IBAN) boli uložené v profile MAIS.');
-                    setProfileSubTab('osobne');
+                    const phone = profilePhone.trim();
+                    const iban = profileIban.replace(/\s/g, '').toUpperCase();
+                    if (!/^\+?[1-9]\d{6,14}$/.test(phone.replace(/[\s()-]/g, ''))) {
+                      notify('error', 'Zadajte platné telefónne číslo v medzinárodnom formáte, napr. +421 905 123 456.');
+                      return;
+                    }
+                    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) {
+                      notify('error', 'Zadajte platný IBAN (2 písmená krajiny, 2 kontrolné číslice a 11–30 znakov).');
+                      return;
+                    }
+                    try {
+                      await apiFetch('/api/portal/profile', { method: 'PUT', body: JSON.stringify({ phone, email: profilePersonalEmail, iban }) });
+                      notify('success', 'Kontaktné údaje, e-mail a bankové spojenie (IBAN) boli uložené v profile MAIS.');
+                      setProfileSubTab('osobne');
+                    } catch (error) {
+                      notify('error', error instanceof Error ? error.message : 'Kontaktné údaje sa nepodarilo uložiť.');
+                    }
                   }}
                   className="space-y-4 text-xs max-w-2xl"
                 >
