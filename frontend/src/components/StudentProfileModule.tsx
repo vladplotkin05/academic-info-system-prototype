@@ -30,6 +30,33 @@ interface StudentProfileModuleProps {
   notify: Notify;
 }
 
+// Rovnaké pravidlá ako backend (MaisPortalController.PHONE_REGEX / IBAN_REGEX)
+const PHONE_REGEX = /^\+[1-9](?:[ -]?[0-9]){8,14}$/;
+const IBAN_REGEX = /^(?:SK[0-9]{22}|(?!SK)[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30})$/;
+
+/** Do telefónu povolí len číslice, + (iba na začiatku), medzery a pomlčky. */
+export const sanitizePhoneInput = (value: string): string => {
+  const cleaned = value.replace(/[^0-9+\s-]/g, '');
+  const plusFirst = cleaned.trimStart().startsWith('+');
+  return (plusFirst ? '+' : '') + cleaned.replace(/\+/g, '').replace(/\s{2,}/g, ' ').replace(/-{2,}/g, '-').trimStart();
+};
+/** IBAN: veľké písmená, bez medzier a iných znakov, max. 34 znakov. */
+export const sanitizeIbanInput = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 34);
+
+export const phoneError = (phone: string): string | null => {
+  const value = phone.trim();
+  if (!value) return 'Telefónne číslo je povinné.';
+  if (!value.startsWith('+')) return 'Číslo musí začínať predvoľbou krajiny, napr. +421.';
+  if (!PHONE_REGEX.test(value)) return 'Neplatný formát. Príklad: +421 905 123 456 (9–15 číslic vrátane predvoľby).';
+  return null;
+};
+export const ibanError = (iban: string): string | null => {
+  if (!iban) return 'IBAN je povinný.';
+  if (iban.startsWith('SK') && !/^SK[0-9]{22}$/.test(iban)) return `Slovenský IBAN má tvar SK + 22 číslic (zadaných ${Math.max(0, iban.length - 2)} znakov za SK).`;
+  if (!IBAN_REGEX.test(iban)) return 'Neplatný IBAN: 2 písmená krajiny, 2 kontrolné číslice a 11–30 znakov A–Z / 0–9.';
+  return null;
+};
+
 export function StudentProfileModule(props: StudentProfileModuleProps) {
   const {
     activeTab,
@@ -361,13 +388,10 @@ export function StudentProfileModule(props: StudentProfileModuleProps) {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const phone = profilePhone.trim();
-                    const iban = profileIban.replace(/\s/g, '').toUpperCase();
-                    if (!/^\+?[1-9]\d{6,14}$/.test(phone.replace(/[\s()-]/g, ''))) {
-                      notify('error', 'Zadajte platné telefónne číslo v medzinárodnom formáte, napr. +421 905 123 456.');
-                      return;
-                    }
-                    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) {
-                      notify('error', 'Zadajte platný IBAN (2 písmená krajiny, 2 kontrolné číslice a 11–30 znakov).');
+                    const iban = sanitizeIbanInput(profileIban);
+                    const validationError = phoneError(phone) || ibanError(iban);
+                    if (validationError) {
+                      notify('error', validationError);
                       return;
                     }
                     try {
@@ -384,11 +408,20 @@ export function StudentProfileModule(props: StudentProfileModuleProps) {
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">Telefónny kontakt</label>
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        maxLength={20}
+                        aria-label="Telefónny kontakt"
+                        aria-invalid={!!phoneError(profilePhone)}
+                        aria-describedby="profile-phone-error"
                         value={profilePhone}
-                        onChange={(e) => setProfilePhone(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                        onChange={(e) => setProfilePhone(sanitizePhoneInput(e.target.value))}
+                        className={`w-full px-3.5 py-2 rounded-xl border text-sm ${phoneError(profilePhone) ? 'border-red-500 bg-red-50 focus:outline-red-500' : 'border-slate-300'}`}
                       />
+                      {phoneError(profilePhone) && (
+                        <p id="profile-phone-error" role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{phoneError(profilePhone)}</p>
+                      )}
                     </div>
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">Súkromný e-mail</label>
@@ -407,10 +440,21 @@ export function StudentProfileModule(props: StudentProfileModuleProps) {
                     </label>
                     <input
                       type="text"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={34}
+                      aria-label="IBAN"
+                      aria-invalid={!!ibanError(profileIban)}
+                      aria-describedby="profile-iban-error"
                       value={profileIban}
-                      onChange={(e) => setProfileIban(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-sm"
+                      onChange={(e) => setProfileIban(sanitizeIbanInput(e.target.value))}
+                      className={`w-full px-3.5 py-2 rounded-xl border font-mono text-sm ${ibanError(profileIban) ? 'border-red-500 bg-red-50 focus:outline-red-500' : 'border-slate-300'}`}
                     />
+                    {ibanError(profileIban) ? (
+                      <p id="profile-iban-error" role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{ibanError(profileIban)}</p>
+                    ) : (
+                      <p id="profile-iban-error" className="mt-1 text-[11px] text-slate-500">Formát: SK + 22 číslic, bez medzier (napr. SK8975000000004012345678).</p>
+                    )}
                   </div>
 
                   <div>
@@ -439,7 +483,9 @@ export function StudentProfileModule(props: StudentProfileModuleProps) {
                   <div className="flex items-center gap-3 pt-2">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm"
+                      disabled={!!(phoneError(profilePhone) || ibanError(profileIban))}
+                      title={phoneError(profilePhone) || ibanError(profileIban) || undefined}
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
                     >
                       Uložiť zmeny v profile
                     </button>

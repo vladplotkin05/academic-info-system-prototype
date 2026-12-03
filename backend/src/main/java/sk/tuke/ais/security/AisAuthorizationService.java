@@ -14,7 +14,10 @@ import java.util.Set;
 @Component("aisAuth")
 public class AisAuthorizationService {
 
+    /** Pedagogický a študijný personál (známky, zápisné listy, žiadosti, záverečné práce). Ubytovačka sem nepatrí. */
     private static final Set<String> STAFF_ROLES = Set.of("ROLE_TEACHER", "ROLE_REGISTRAR", "ROLE_ADMIN");
+    /** Personál, ktorý spravuje ubytovanie ŠDaJ. */
+    private static final Set<String> DORM_STAFF_ROLES = Set.of("ROLE_UBYTOVACKA", "ROLE_ADMIN");
 
     private final ObjectProvider<SubmissionRepository> submissionRepositoryProvider;
     private final ObjectProvider<NotificationRepository> notificationRepositoryProvider;
@@ -39,6 +42,26 @@ public class AisAuthorizationService {
         return auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .anyMatch(STAFF_ROLES::contains);
+    }
+
+    public boolean isDormStaff(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(DORM_STAFF_ROLES::contains);
+    }
+
+    /** Žiadosti o ubytovanie: vlastné údaje študenta alebo ubytovačka / admin. Vyučujúci ani referentka nie. */
+    public boolean isSelfOrDormStaff(Authentication auth, Long targetStudentId) {
+        if (isDormStaff(auth)) {
+            return true;
+        }
+        if (targetStudentId == null || auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+        return auth.getPrincipal() instanceof AisUserPrincipal principal && targetStudentId.equals(principal.studentId());
     }
 
     public boolean isSelfOrStaff(Authentication auth, Long targetStudentId) {

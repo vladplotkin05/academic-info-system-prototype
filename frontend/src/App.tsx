@@ -51,7 +51,7 @@ import {
 import { ThesisPortalModule } from './components/ThesisPortalModule';
 import { LoginScreen } from './components/LoginScreen';
 import { PortalHeader } from './components/PortalHeader';
-import type { PortalTab } from './components/PortalNavigation';
+import { defaultTabForRole, isTabAllowed, type PortalTab } from './components/PortalNavigation';
 import { applyDomTranslation } from './i18n/autoTranslate';
 
 const CourseRegistrationModule = lazy(async () => ({
@@ -398,6 +398,12 @@ export function App() {
     const nextHash = `#/${activeTab}`;
     if (window.location.hash !== nextHash) window.location.hash = nextHash;
   }, [activeTab]);
+  // Rola nesmie otvoriť sekciu, ktorá jej nepatrí (ani cez ručne zadaný #/... v URL)
+  useEffect(() => {
+    if (user && !isTabAllowed(user.role, activeTab)) {
+      setActiveTab(defaultTabForRole(user.role) as TabKey);
+    }
+  }, [user, activeTab]);
   const [zapisSubTab, setZapisSubTab] = useState<ZapisSubTab>('zvolene');
 
   // Filter & sort states for MAIS "Zvolené predmety"
@@ -524,7 +530,7 @@ export function App() {
         apiFetch<{ phone?: string; email?: string; iban?: string }>('/api/portal/profile').then((profile) => {
           if (profile.phone) setProfilePhone(profile.phone);
           if (profile.email) setProfilePersonalEmail(profile.email);
-          if (profile.iban) setProfileIban(profile.iban);
+          if (profile.iban) setProfileIban(profile.iban.replace(/\s/g, '').toUpperCase());
         }).catch(() => undefined);
       }
     } catch {
@@ -548,7 +554,8 @@ export function App() {
 
   const loadAllData = async (currentUser: SessionUser) => {
     try {
-      const isStaff = currentUser.role !== 'STUDENT';
+      // Pedagogický / študijný personál; ubytovačka sem nepatrí (nevidí známky ani žiadosti študentov)
+      const isStaff = currentUser.role === 'TEACHER' || currentUser.role === 'REGISTRAR' || currentUser.role === 'ADMIN';
       const [
         coursesData,
         enrolledCoursesData,
@@ -656,7 +663,7 @@ export function App() {
         }
       }
 
-      if (currentUser.role === 'ADMIN' || currentUser.role === 'REGISTRAR') {
+      if (currentUser.role === 'ADMIN') {
         const logs = await apiFetch<AuditLogEntry[]>('/api/audit-logs').catch(() => []);
         setAuditLogs(logs);
       }
@@ -740,10 +747,8 @@ export function App() {
       setAuthToken(finalUser.token);
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(finalUser));
       setUser(finalUser);
-      if (finalUser.role === 'UBYTOVACKA') {
-        setActiveTab('ubytovanie');
-      } else if (finalUser.role === 'TEACHER' || finalUser.role === 'REGISTRAR') {
-        setActiveTab('studium');
+      if (finalUser.role !== 'STUDENT' || !isTabAllowed(finalUser.role, activeTab)) {
+        setActiveTab(defaultTabForRole(finalUser.role) as TabKey);
       }
       await loadAllData(finalUser);
     } catch (err: any) {
@@ -1202,7 +1207,7 @@ export function App() {
     { key: 'zapis', label: tr('zapis') },
     { key: 'terminy', label: tr('terminy') },
     { key: 'studium', label: tr('studium') },
-    { key: 'rozvrh', label: tr('rozvrh') },
+    { key: 'rozvrh', label: user.role === 'UBYTOVACKA' ? 'Úradné hodiny' : tr('rozvrh') },
     { key: 'anketa', label: tr('anketa') },
     { key: 'zaverecna_praca', label: tr('zaverecna_praca') },
     { key: 'tlacove_zostavy', label: tr('tlacove_zostavy') },
@@ -1212,13 +1217,14 @@ export function App() {
   ];
 
   const headerIdentity = getUserHeaderIdentity(user, sheets);
+  const visibleTab: TabKey = isTabAllowed(user.role, activeTab) ? activeTab : (defaultTabForRole(user.role) as TabKey);
 
   return (
     <div ref={portalRootRef} className="min-h-screen flex flex-col bg-slate-100 text-slate-800">
       <PortalHeader
         user={user}
         identity={headerIdentity}
-        activeTab={activeTab}
+        activeTab={visibleTab}
         tabs={MAIS_TABS}
         selectedPeriod={selectedPeriod}
         language={lang}
@@ -1306,7 +1312,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         <Suspense fallback={null}>
           <CourseRegistrationModule
-          activeTab={activeTab}
+          activeTab={visibleTab}
           user={user}
           courses={courses}
           enrolledIds={enrolledIds}
@@ -1341,9 +1347,43 @@ export function App() {
           notify={notify}
           />
         </Suspense>
+        {visibleTab === 'rozvrh' && user.role === 'UBYTOVACKA' && (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold text-slate-900">Úradné hodiny ubytovacieho oddelenia ŠDaJ</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div className="text-xs font-bold text-slate-500 uppercase mb-3">Stránkové hodiny pre študentov (ŠD Jedlíkova 9, kancelária č. 12)</div>
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-slate-100">
+                    {[
+                      ['Pondelok', '08:00 – 11:30', '12:30 – 15:00'],
+                      ['Utorok', '08:00 – 11:30', '—'],
+                      ['Streda', '08:00 – 11:30', '12:30 – 16:30'],
+                      ['Štvrtok', '08:00 – 11:30', '—'],
+                      ['Piatok', '08:00 – 11:00', 'nestránkový deň (spracovanie žiadostí)'],
+                    ].map(([day, am, pm]) => (
+                      <tr key={day}><td className="py-2 font-bold w-28">{day}</td><td className="py-2">{am}</td><td className="py-2 text-slate-600">{pm}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 text-sm">
+                <div className="text-xs font-bold text-slate-500 uppercase">Agenda počas úradných hodín</div>
+                <ul className="list-disc pl-5 space-y-1 text-slate-700">
+                  <li>Spracovanie a potvrdzovanie žiadostí o ubytovanie (Ubytovanie → Panel ubytovačky)</li>
+                  <li>Nástup na izbu, preberanie kľúčov a podpis zmluvy o ubytovaní</li>
+                  <li>Kaucie, platby za ubytovanie a ich vrátenie na IBAN študenta</li>
+                  <li>Výmena izieb a odhlásenie z ubytovania</li>
+                </ul>
+                <div className="text-xs text-slate-500">Mimo úradných hodín: e-mail ubytovanie.sdaj@tuke.sk · tel. +421 55 602 2000</div>
+              </div>
+            </div>
+          </div>
+        )}
+        {user.role !== 'UBYTOVACKA' && (
         <Suspense fallback={null}>
           <TimetableModule
-          activeTab={activeTab}
+          activeTab={visibleTab}
           courses={courses}
           enrolledCoursesList={enrolledCoursesList}
           selectedPeriod={selectedPeriod}
@@ -1357,9 +1397,10 @@ export function App() {
           tr={tr}
           />
         </Suspense>
+        )}
         <Suspense fallback={null}>
           <StudyModule
-          activeTab={activeTab}
+          activeTab={visibleTab}
           user={user}
           courses={courses}
           enrolledIds={enrolledIds}
@@ -1396,7 +1437,7 @@ export function App() {
         </Suspense>
         <Suspense fallback={null}>
           <StudentProfileModule
-          activeTab={activeTab}
+          activeTab={visibleTab}
           user={user}
           headerIdentity={headerIdentity}
           profileSubTab={profileSubTab}
@@ -1418,8 +1459,8 @@ export function App() {
           notify={notify}
           />
         </Suspense>
-        {activeTab === 'uvod' && (
-          user.role === 'REGISTRAR' || user.role === 'UBYTOVACKA' ? (
+        {visibleTab === 'uvod' && (
+          user.role === 'UBYTOVACKA' ? (
           <div className="space-y-5">
             <h2 className="text-xl font-extrabold text-slate-900">Prehľad ubytovania</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1428,6 +1469,33 @@ export function App() {
               <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Pridelené izby</div><div className="text-2xl font-extrabold mt-1">{dormApplications.filter((a) => a.assignedRoom && ['PRIDELENE', 'UBYTOVANY'].includes(a.status)).length}</div></div>
             </div>
             <button type="button" onClick={() => setActiveTab('ubytovanie')} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Otvoriť správu ubytovania</button>
+          </div>
+          ) : user.role === 'REGISTRAR' ? (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold text-slate-900">Prehľad študijného oddelenia</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Zápisné listy na schválenie</div><div className="text-2xl font-extrabold mt-1">{sheets.filter((sh) => sh.status === 'ODOSLANY').length}</div><div className="text-xs text-slate-500 mt-1">z {sheets.length} zápisných listov</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Žiadosti študentov na vybavenie</div><div className="text-2xl font-extrabold mt-1">{studentRequests.filter((r) => r.status === 'PODANA').length}</div><div className="text-xs text-slate-500 mt-1">z {studentRequests.length} žiadostí</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Záverečné práce v evidencii</div><div className="text-2xl font-extrabold mt-1">{theses.length}</div><div className="text-xs text-slate-500 mt-1">obhajoby a termíny odovzdania</div></div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setActiveTab('studium')} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Zápisné listy a žiadosti</button>
+              <button type="button" onClick={() => setActiveTab('zaverecna_praca')} className="px-4 py-2 rounded-lg bg-slate-700 text-white font-bold">Záverečné práce</button>
+            </div>
+          </div>
+          ) : user.role === 'TEACHER' ? (
+          <div className="space-y-5">
+            <h2 className="text-xl font-extrabold text-slate-900">Prehľad vyučujúceho</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Moje predmety</div><div className="text-2xl font-extrabold mt-1">{courses.filter((c) => !!c.teacherName && c.teacherName.includes(user.fullName.split(' ').slice(-1)[0] || '—')).length}</div><div className="text-xs text-slate-500 mt-1">v katalógu {courses.length} predmetov</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Vypísané termíny skúšok</div><div className="text-2xl font-extrabold mt-1">{exams.length}</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Záverečné práce</div><div className="text-2xl font-extrabold mt-1">{theses.length}</div><div className="text-xs text-slate-500 mt-1">vedenie a posudky</div></div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setActiveTab('studium')} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Hodnotenie študentov</button>
+              <button type="button" onClick={() => setActiveTab('terminy')} className="px-4 py-2 rounded-lg bg-slate-700 text-white font-bold">Termíny skúšok</button>
+              <button type="button" onClick={() => setActiveTab('zaverecna_praca')} className="px-4 py-2 rounded-lg bg-slate-700 text-white font-bold">Záverečné práce</button>
+            </div>
           </div>
           ) : (
           <div className="space-y-6">
@@ -1562,7 +1630,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         {/* TAB: UBYTOVANIE                                    */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'ubytovanie' && (
+        {visibleTab === 'ubytovanie' && (
           <DormitoryModule
             user={user}
             applications={dormApplications}
@@ -1576,7 +1644,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         <Suspense fallback={null}>
           <ExamModule
-          activeTab={activeTab}
+          activeTab={visibleTab}
           user={user}
           courses={courses}
           exams={exams}
@@ -1601,7 +1669,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         {/* TAB: ANKETA                                        */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'anketa' && (
+        {visibleTab === 'anketa' && (
           <SurveyModule
             user={user}
             courses={courses}
@@ -1614,7 +1682,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         {/* TAB: ZÁVEREČNÁ PRÁCA (BP / DP / CRZP / Plagoff)    */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'zaverecna_praca' && (
+        {visibleTab === 'zaverecna_praca' && (
           <ThesisPortalModule
             user={user}
             theses={theses}
@@ -1627,14 +1695,14 @@ export function App() {
         {/* -------------------------------------------------- */}
         {/* TAB: TLAČOVÉ ZOSTAVY                               */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'tlacove_zostavy' && (
+        {visibleTab === 'tlacove_zostavy' && (
           <ReportsModule user={user} sheets={sheets} grades={grades} notify={notify} />
         )}
 
         {/* -------------------------------------------------- */}
         {/* TAB: SPRÁVY A ĽUDIA (Organizácia TUKE + Audit)     */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'spravy_ludia' && (
+        {visibleTab === 'spravy_ludia' && (
           <div className="space-y-6">
             {organization && (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
@@ -1671,7 +1739,7 @@ export function App() {
               ))}
             </div>
 
-            {auditLogs.length > 0 && (
+            {user.role === 'ADMIN' && auditLogs.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
                 <h3 className="text-base font-bold text-slate-900">Auditný záznam systému ({auditLogs.length})</h3>
                 <div className="space-y-2 max-h-80 overflow-y-auto">
@@ -1693,7 +1761,7 @@ export function App() {
         {/* -------------------------------------------------- */}
         {/* TAB: E-SCHRÁNKA & FINANCIE                         */}
         {/* -------------------------------------------------- */}
-        {activeTab === 'eschranka' && (
+        {visibleTab === 'eschranka' && (
           <EschrankaFinanceModule
             user={user}
             records={financeRecords}

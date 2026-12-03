@@ -28,7 +28,7 @@ public class ThesisController {
 
     @PostMapping("/topics")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
     public ThesisService.ThesisTopicDto createTopic(@RequestBody ThesisService.CreateTopicRequest request) {
         return thesisService.createTopic(request);
     }
@@ -119,7 +119,7 @@ public class ThesisController {
     }
 
     @PostMapping("/{thesisId}/reviews")
-    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
     public ThesisService.ThesisDto submitReview(
             @PathVariable Long thesisId,
             @RequestBody ThesisService.SubmitReviewRequest request) {

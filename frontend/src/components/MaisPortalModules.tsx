@@ -111,9 +111,10 @@ const residentFromApplication = (app: DormitoryApplication): DormResidentRecord 
     room: parsed.room,
     vspPoints: app.pointsCalculated,
     distanceKm: app.distanceKm,
-    orgRole: 'NONE',
-    disciplinaryStatus: 'CLEAN',
-    fineEur: 0,
+    orgRole: app.orgRole ?? 'NONE',
+    disciplinaryStatus: app.disciplinaryStatus ?? 'CLEAN',
+    fineEur: Number(app.fineEur ?? 0),
+    fineReason: app.fineReason ?? undefined,
     phone: '',
     email: `${app.personalNumber.toLowerCase()}@student.tuke.sk`,
     depositPaid: app.depositPaid,
@@ -143,33 +144,52 @@ const DISCIPLINARY_LABELS: Record<
 };
 
 export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, onRefresh, notify }) => {
-  const isUbytovacka =
-    user.role === 'UBYTOVACKA' ||
-    user.personalNumber === 'UBYTOVACKA' ||
-    user.role === 'REGISTRAR' ||
-    user.role === 'ADMIN';
+  // Panel ubytovačky: iba ubytovačka a administrátor (referentka ani vyučujúci nie)
+  const isUbytovacka = user.role === 'UBYTOVACKA' || user.role === 'ADMIN';
 
   const [subView, setSubView] = useState<'PREHĽAD' | 'DOTAZNIK_IZBA' | 'UBYTOVACKA'>(
     isUbytovacka ? 'UBYTOVACKA' : 'PREHĽAD'
   );
 
   // Stav 120 obyvateľov a izieb
-  const [residents, setResidents] = useState<DormResidentRecord[]>([]);
   const dbResidents = React.useMemo(
-    () => applications.map(residentFromApplication).filter((r): r is DormResidentRecord => r !== null),
+    () => {
+      // jeden študent = jeden záznam v registri (najnovšia pridelená / ubytovaná žiadosť)
+      const latestByStudent = new Map<number, DormitoryApplication>();
+      for (const app of applications) {
+        if (!OCCUPYING_STATUSES.includes(app.status)) continue;
+        const prev = latestByStudent.get(app.studentId);
+        if (!prev || (app.createdAt || '') > (prev.createdAt || '')) latestByStudent.set(app.studentId, app);
+      }
+      return Array.from(latestByStudent.values())
+        .map(residentFromApplication)
+        .filter((r): r is DormResidentRecord => r !== null)
+        .sort((a, b) => a.block.localeCompare(b.block) || a.room.localeCompare(b.room) || a.name.localeCompare(b.name, 'sk'));
+    },
     [applications]
   );
-  React.useEffect(() => {
-    // lokálne úpravy (funkcie v ŠD, napomenutia, pokuty) ponecháme pre študentov, ktorí v registri zostávajú
-    setResidents((prev) =>
-      dbResidents.map((r) => {
-        const old = prev.find((p) => p.id === r.id);
-        return old
-          ? { ...r, orgRole: old.orgRole, disciplinaryStatus: old.disciplinaryStatus, fineEur: old.fineEur, fineReason: old.fineReason, depositPaid: old.depositPaid, phone: old.phone }
-          : r;
-      })
-    );
-  }, [dbResidents]);
+  // Register ubytovaných sa číta výhradne z databázy (funkcie, napomenutia aj pokuty sú uložené na serveri)
+  const residents = dbResidents;
+  const [savingResidentId, setSavingResidentId] = useState<number | null>(null);
+  const updateResident = async (
+    applicationId: number,
+    patch: { orgRole?: string; disciplinaryStatus?: string; addFineEur?: number; clearFine?: boolean; fineReason?: string },
+    successMessage: string
+  ) => {
+    setSavingResidentId(applicationId);
+    try {
+      await apiFetch<DormitoryApplication>(`/api/portal/dormitories/${applicationId}/resident`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      notify('success', successMessage);
+      onRefresh();
+    } catch (err: any) {
+      notify('error', err?.message || 'Zmenu v evidencii ŠD sa nepodarilo uložiť.');
+    } finally {
+      setSavingResidentId(null);
+    }
+  };
 
   // Obsadenosť izieb zo servera (aj pre študenta, ktorý nevidí cudzie žiadosti)
   const [occupancy, setOccupancy] = useState<Record<string, number>>({});
@@ -992,10 +1012,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                       value={inspectedStudent.orgRole}
                       onChange={(e) => {
                         const newRole = e.target.value as DormResidentRecord['orgRole'];
-                        setResidents((prev) =>
-                          prev.map((item) => (item.id === inspectedStudent.id ? { ...item, orgRole: newRole } : item))
-                        );
-                        notify('success', `Aktualizovaná funkcia pre ${inspectedStudent.name}`);
+                        void updateResident(inspectedStudent.id, { orgRole: newRole }, `Aktualizovaná funkcia pre ${inspectedStudent.name}`);
                       }}
                       className="w-full px-2.5 py-2 rounded-lg bg-slate-900 text-white border border-white/20 font-bold"
                     >
@@ -1013,12 +1030,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                       value={inspectedStudent.disciplinaryStatus}
                       onChange={(e) => {
                         const newStatus = e.target.value as DormResidentRecord['disciplinaryStatus'];
-                        setResidents((prev) =>
-                          prev.map((item) =>
-                            item.id === inspectedStudent.id ? { ...item, disciplinaryStatus: newStatus } : item
-                          )
-                        );
-                        notify('success', `Aktualizovaný disciplinárny stav pre ${inspectedStudent.name}`);
+                        void updateResident(inspectedStudent.id, { disciplinaryStatus: newStatus }, `Aktualizovaný disciplinárny stav pre ${inspectedStudent.name}`);
                       }}
                       className="w-full px-2.5 py-2 rounded-lg bg-slate-900 text-white border border-white/20 font-bold"
                     >
@@ -1035,18 +1047,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                       <button
                         type="button"
                         onClick={() => {
-                          setResidents((prev) =>
-                            prev.map((item) =>
-                              item.id === inspectedStudent.id
-                                ? {
-                                    ...item,
-                                    fineEur: item.fineEur + 20,
-                                    fineReason: 'Porušenie Domového poriadku ŠDaJ TUKE pri kontrole izieb',
-                                  }
-                                : item
-                            )
-                          );
-                          notify('success', `Udelená pokuta +20 EUR pre ${inspectedStudent.name}`);
+                          void updateResident(inspectedStudent.id, { addFineEur: 20, fineReason: 'Porušenie Domového poriadku ŠDaJ TUKE pri kontrole izieb' }, `Udelená pokuta +20 EUR pre ${inspectedStudent.name}`);
                         }}
                         className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold whitespace-nowrap"
                       >
@@ -1056,12 +1057,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                         <button
                           type="button"
                           onClick={() => {
-                            setResidents((prev) =>
-                              prev.map((item) =>
-                                item.id === inspectedStudent.id ? { ...item, fineEur: 0, fineReason: undefined } : item
-                              )
-                            );
-                            notify('success', `Pokuta študenta ${inspectedStudent.name} bola zrušená.`);
+                            void updateResident(inspectedStudent.id, { clearFine: true }, `Pokuta študenta ${inspectedStudent.name} bola zrušená.`);
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold whitespace-nowrap"
                         >
@@ -1316,10 +1312,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                           value={st.orgRole}
                           onChange={(e) => {
                             const newRole = e.target.value as DormResidentRecord['orgRole'];
-                            setResidents((prev) =>
-                              prev.map((item) => (item.id === st.id ? { ...item, orgRole: newRole } : item))
-                            );
-                            notify('success', `Zmenená funkcia študenta ${st.name} na: ${ORG_ROLE_LABELS[newRole].label}`);
+                            void updateResident(st.id, { orgRole: newRole }, `Zmenená funkcia študenta ${st.name} na: ${ORG_ROLE_LABELS[newRole].label}`);
                           }}
                           className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${ORG_ROLE_LABELS[st.orgRole].badgeClass}`}
                         >
@@ -1336,15 +1329,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                           value={st.disciplinaryStatus}
                           onChange={(e) => {
                             const newStatus = e.target.value as DormResidentRecord['disciplinaryStatus'];
-                            setResidents((prev) =>
-                              prev.map((item) =>
-                                item.id === st.id ? { ...item, disciplinaryStatus: newStatus } : item
-                              )
-                            );
-                            notify(
-                              'success',
-                              `Disciplinárny záznam študenta ${st.name}: ${DISCIPLINARY_LABELS[newStatus].label}`
-                            );
+                            void updateResident(st.id, { disciplinaryStatus: newStatus }, `Disciplinárny záznam študenta ${st.name}: ${DISCIPLINARY_LABELS[newStatus].label}`);
                           }}
                           className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${
                             DISCIPLINARY_LABELS[st.disciplinaryStatus].badgeClass
@@ -1382,18 +1367,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                           <button
                             type="button"
                             onClick={() => {
-                              setResidents((prev) =>
-                                prev.map((item) =>
-                                  item.id === st.id
-                                    ? {
-                                        ...item,
-                                        fineEur: item.fineEur + 20,
-                                        fineReason: 'Kontrola izby / porušenie Domového poriadku ŠD',
-                                      }
-                                    : item
-                                )
-                              );
-                              notify('success', `Študentovi ${st.name} bola pridaná pokuta +20 EUR.`);
+                              void updateResident(st.id, { addFineEur: 20, fineReason: 'Kontrola izby / porušenie Domového poriadku ŠD' }, `Študentovi ${st.name} bola pridaná pokuta +20 EUR.`);
                             }}
                             className="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]"
                           >
@@ -1403,12 +1377,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                             <button
                               type="button"
                               onClick={() => {
-                                setResidents((prev) =>
-                                  prev.map((item) =>
-                                    item.id === st.id ? { ...item, fineEur: 0, fineReason: undefined } : item
-                                  )
-                                );
-                                notify('success', `Pokuta študenta ${st.name} bola uhradená / zrušená.`);
+                                void updateResident(st.id, { clearFine: true }, `Pokuta študenta ${st.name} bola uhradená / zrušená.`);
                               }}
                               className="px-2.5 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-[11px]"
                             >
@@ -1444,18 +1413,23 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                           <strong>{app.assignedRoom || 'Nepridelená'}</strong>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleAssignRoomByStaff(
-                            app.id,
-                            `${selectedDormCode}, Blok ${selectedBlock}, izba č. ${selectedRoomNum}, ${selectedFloor}p.`
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shrink-0"
-                      >
-                        Prideliť izbu {selectedBlock}/{selectedRoomNum}
-                      </button>
+                      {(() => {
+                        // Prideľuje sa izba, ktorú si študent zvolil v žiadosti; ak žiadnu nezvolil, izba vybraná v schéme vyššie
+                        const requestedRoom = roomKey(app.assignedRoom);
+                        const roomToAssign = requestedRoom ?? `${selectedBlock}/${selectedRoomNum}`;
+                        const alreadyAssigned = OCCUPYING_STATUSES.includes(app.status);
+                        return (
+                          <button
+                            type="button"
+                            disabled={alreadyAssigned}
+                            onClick={() => handleAssignRoomByStaff(app.id, roomToAssign)}
+                            title={requestedRoom ? 'Izba zvolená študentom v žiadosti' : 'Študent nezvolil izbu — použije sa izba vybraná v schéme'}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shrink-0 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-default"
+                          >
+                            {alreadyAssigned ? `Pridelené ${requestedRoom ?? ''}`.trim() : `Prideliť izbu ${roomToAssign}`}
+                          </button>
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -1780,13 +1754,15 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({
         </div>
       </div>
 
-      {/* Elektronické žiadosti študenta na študijné oddelenie priamo v E-schránke */}
-      <StudentRequestsModule
-        user={user}
-        requests={studentRequests}
-        onRefresh={onRefresh}
-        notify={notify}
-      />
+      {/* Elektronické žiadosti študenta na študijné oddelenie — vidí ich študent (vlastné) a referentka / admin */}
+      {(user.role === 'STUDENT' || user.role === 'REGISTRAR' || user.role === 'ADMIN') && (
+        <StudentRequestsModule
+          user={user}
+          requests={studentRequests}
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
     </div>
   );
 };

@@ -213,6 +213,11 @@ export interface DormitoryApplication {
   status: string;
   assignedRoom?: string;
   createdAt: string;
+  /** Evidencia ŠD vedená ubytovačkou (V19) */
+  orgRole?: 'NONE' | 'STUD_RADA' | 'STUD_POLICIA' | 'PC_KLUB' | 'BEST_IAESTE';
+  disciplinaryStatus?: 'CLEAN' | 'PRIPOMENUTIE' | 'NAPOMENUTIE_DOGANA' | 'PODMIENECNE_VYLUCENIE';
+  fineEur?: number;
+  fineReason?: string | null;
 }
 
 export interface CourseSurvey {

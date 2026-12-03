@@ -87,60 +87,80 @@ export function StudyModule(props: StudyModuleProps) {
     gradeBreakdownOf,
   } = props;
 
+  // Pod-sekcie Štúdia podľa roly: referentka = zápisné listy a žiadosti, vyučujúci = hodnotenie, dochádzka, zadania
+  const STUDIUM_SUBTABS: Record<string, StudySubTab[]> = {
+    STUDENT: ['hodnotenia', 'dochadzka', 'stipendium', 'zadania', 'ziadosti'],
+    TEACHER: ['hodnotenia', 'dochadzka', 'zadania'],
+    REGISTRAR: ['hodnotenia', 'ziadosti'],
+    ADMIN: ['hodnotenia', 'dochadzka', 'stipendium', 'zadania', 'ziadosti'],
+  };
+  const allowedSubs = STUDIUM_SUBTABS[user.role] ?? [];
+  const canSeeSub = (key: StudySubTab) => allowedSubs.includes(key);
+  const effectiveSub: StudySubTab = canSeeSub(studiumSubTab) ? studiumSubTab : (allowedSubs[0] ?? 'hodnotenia');
+
   return (
     <>        {activeTab === 'studium' && (
           <div className="space-y-6">
             {/* Prepínač pod-modulov Štúdia: Známky / Dochádzka na cvičeniach / Kalkulačka štipendia & Graf VŠP */}
             <div className="bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-wrap items-center gap-2">
+              {canSeeSub('hodnotenia') && (
               <button
                 type="button"
                 onClick={() => setStudiumSubTab('hodnotenia')}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-                  studiumSubTab === 'hodnotenia'
+                  effectiveSub === 'hodnotenia'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 1. Výkaz známok & Zápisný list (Zápočet / Skúška)
               </button>
+              )}
+              {canSeeSub('dochadzka') && (
               <button
                 type="button"
                 onClick={() => setStudiumSubTab('dochadzka')}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-                  studiumSubTab === 'dochadzka'
+                  effectiveSub === 'dochadzka'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 2. Dochádzka na cvičeniach (1. – 13. týždeň)
               </button>
+              )}
+              {canSeeSub('stipendium') && (
               <button
                 type="button"
                 onClick={() => setStudiumSubTab('stipendium')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
-                  studiumSubTab === 'stipendium'
+                  effectiveSub === 'stipendium'
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 3. Kalkulačka štipendia & Graf VŠP
               </button>
+              )}
+              {canSeeSub('zadania') && (
               <button
                 type="button"
                 onClick={() => setStudiumSubTab('zadania')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
-                  studiumSubTab === 'zadania'
+                  effectiveSub === 'zadania'
                     ? 'bg-indigo-600 text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 4. Odovzdávanie zadaní (Súbory)
               </button>
+              )}
+              {canSeeSub('ziadosti') && (
               <button
                 type="button"
                 onClick={() => setStudiumSubTab('ziadosti')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
-                  studiumSubTab === 'ziadosti'
+                  effectiveSub === 'ziadosti'
                     ? 'bg-blue-700 text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
@@ -152,9 +172,10 @@ export function StudyModule(props: StudyModuleProps) {
                   </span>
                 )}
               </button>
+              )}
             </div>
 
-            {studiumSubTab === 'dochadzka' && (
+            {effectiveSub === 'dochadzka' && (
               <AttendanceModule
                 user={user}
                 courses={courses}
@@ -166,15 +187,15 @@ export function StudyModule(props: StudyModuleProps) {
               />
             )}
 
-            {studiumSubTab === 'stipendium' && (
+            {effectiveSub === 'stipendium' && (
               <ScholarshipAndVspModule user={user} grades={grades} enrolledCourses={enrolledCoursesList} />
             )}
 
-            {studiumSubTab === 'zadania' && (
+            {effectiveSub === 'zadania' && (
               <AssignmentsSubmissionsModule user={user} courses={courses} notify={notify} />
             )}
 
-            {studiumSubTab === 'ziadosti' && (
+            {effectiveSub === 'ziadosti' && (
               <StudentRequestsModule
                 user={user}
                 requests={studentRequests}
@@ -183,7 +204,7 @@ export function StudyModule(props: StudyModuleProps) {
               />
             )}
 
-            {studiumSubTab === 'hodnotenia' && (
+            {effectiveSub === 'hodnotenia' && (
               <>
             {sheets
               .filter((sheet) => {

@@ -158,4 +158,135 @@ class SecurityRbacTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SCHVALENY"));
     }
+
+    @Test
+    void onlyUbytovackaOrAdmin_canDecideDormitory_registrarAndTeacherCannot() throws Exception {
+        String body = "{\"status\":\"PRIDELENE\",\"assignedRoom\":\"A/605\"}";
+        for (String role : List.of("REGISTRAR", "TEACHER", "STUDENT")) {
+            String token = jwtService.generateToken(9L, role, role);
+            mockMvc.perform(post("/api/portal/dormitories/1/decision")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isForbidden());
+        }
+        String ubytovackaToken = jwtService.generateToken(11L, "UBYTOVACKA", "UBYTOVACKA");
+        mockMvc.perform(post("/api/portal/dormitories/1/decision")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ubytovackaToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void registrar_cannotReadForeignDormitoryApplications() throws Exception {
+        String registrarToken = jwtService.generateToken(9L, "REGISTRAR", "REGISTRAR");
+        mockMvc.perform(get("/api/portal/dormitories").param("studentId", "1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + registrarToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void profile_withInvalidPhoneOrIban_returns400() throws Exception {
+        String studentToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/portal/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"volaj mi\",\"email\":\"a@b.sk\",\"iban\":\"SK8975000000004012345678\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/portal/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+421 905 123 456\",\"email\":\"a@b.sk\",\"iban\":\"SK12 nejaky text\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/portal/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+421 905 123 456\",\"email\":\"a@b.sk\",\"iban\":\"SK8975000000004012345678\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void ubytovacka_canChangeFinesAndWarnings_studentTeacherRegistrarGet403() throws Exception {
+        String body = "{\"addFineEur\":20,\"fineReason\":\"Kontrola izby\",\"disciplinaryStatus\":\"PRIPOMENUTIE\",\"orgRole\":\"PC_KLUB\"}";
+        for (String role : List.of("STUDENT", "TEACHER", "REGISTRAR")) {
+            String token = jwtService.generateToken(1L, role, role);
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/portal/dormitories/7/resident")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verify(maisPortalService, org.mockito.Mockito.never())
+                .updateResidentRecord(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+
+        String ubytovackaToken = jwtService.generateToken(11L, "UBYTOVACKA", "UBYTOVACKA");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/portal/dormitories/7/resident")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ubytovackaToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(maisPortalService).updateResidentRecord(
+                7L, "PC_KLUB", "PRIPOMENUTIE", new java.math.BigDecimal("20"), false, "Kontrola izby", "UBYTOVACKA");
+    }
+
+    @Test
+    void residentUpdate_withInvalidValues_returns400() throws Exception {
+        String ubytovackaToken = jwtService.generateToken(11L, "UBYTOVACKA", "UBYTOVACKA");
+        for (String body : List.of("{\"orgRole\":\"SEF\"}", "{\"addFineEur\":-5}", "{\"addFineEur\":9999}")) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/portal/dormitories/7/resident")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + ubytovackaToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void teacherAndRegistrar_haveNoAccessToDormitoryData() throws Exception {
+        for (String role : List.of("TEACHER", "REGISTRAR")) {
+            String token = jwtService.generateToken(9L, role, role);
+            // cudzie žiadosti o ubytovanie
+            mockMvc.perform(get("/api/portal/dormitories").param("studentId", "1")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isForbidden());
+            // pridelenie izby
+            mockMvc.perform(post("/api/portal/dormitories/1/decision")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"PRIDELENE\",\"assignedRoom\":\"B/412\"}"))
+                    .andExpect(status().isForbidden());
+            // podanie žiadosti za iného študenta
+            mockMvc.perform(post("/api/portal/dormitories")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"studentId\":1,\"dormitoryName\":\"ŠD Jedlíkova 9 (SDJ9)\",\"roomType\":\"Bunka\",\"distanceKm\":100,\"assignedRoom\":\"B/412\"}"))
+                    .andExpect(status().isForbidden());
+        }
+        // bez parametra dostane vyučujúci iba vlastné (prázdne) dáta, nie zoznam všetkých ubytovaných
+        String teacherToken = jwtService.generateToken(8L, "TEACHER", "TEACHER");
+        mockMvc.perform(get("/api/portal/dormitories").header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(maisPortalService).getDormitoryApplications(8L);
+        org.mockito.Mockito.verify(maisPortalService, org.mockito.Mockito.never()).getDormitoryApplications(null);
+    }
+
+    @Test
+    void profileValidation_rejectsVariousInvalidPhonesAndIbans() throws Exception {
+        String studentToken = jwtService.generateToken(1L, "AIS2026001", "STUDENT");
+        List<String> invalid = List.of(
+                "{\"phone\":\"0905123456\",\"iban\":\"SK8975000000004012345678\"}",     // bez predvoľby +
+                "{\"phone\":\"+421 905 ABC\",\"iban\":\"SK8975000000004012345678\"}",   // písmená
+                "{\"phone\":\"+421 905 123 456\",\"iban\":\"SK89750000\"}",             // krátky SK IBAN
+                "{\"phone\":\"+421 905 123 456\",\"iban\":\"sk8975000000004012345678\"}", // malé písmená
+                "{\"phone\":\"\",\"iban\":\"\"}");
+        for (String body : invalid) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/portal/profile")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors").exists());
+        }
+    }
 }

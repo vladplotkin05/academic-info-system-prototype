@@ -6,11 +6,31 @@ export interface PortalTab {
   label: string;
 }
 
-const STAFF_ROLES: UserRole[] = ['TEACHER', 'REGISTRAR', 'ADMIN'];
+/**
+ * Ktoré sekcie portálu vidí ktorá rola. Rovnaký zoznam používa aj hash-routing,
+ * takže na nepovolenú sekciu sa nedá dostať ani ručným zadaním URL (#/zapis …).
+ */
+export const ROLE_TABS: Record<UserRole, string[]> = {
+  STUDENT: ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'eschranka', 'profil'],
+  TEACHER: ['uvod', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'spravy_ludia', 'eschranka', 'profil'],
+  REGISTRAR: ['uvod', 'studium', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'],
+  UBYTOVACKA: ['uvod', 'ubytovanie', 'rozvrh', 'eschranka', 'profil'],
+  ADMIN: ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'],
+};
+
+const DEFAULT_TAB: Record<UserRole, string> = {
+  STUDENT: 'zapis',
+  TEACHER: 'studium',
+  REGISTRAR: 'uvod',
+  UBYTOVACKA: 'ubytovanie',
+  ADMIN: 'uvod',
+};
+
+export const isTabAllowed = (role: UserRole, tab: string): boolean => (ROLE_TABS[role] ?? ROLE_TABS.STUDENT).includes(tab);
+export const defaultTabForRole = (role: UserRole): string => DEFAULT_TAB[role] ?? 'uvod';
 
 export function getRoleVisibleTabs(tabs: PortalTab[], role: UserRole): PortalTab[] {
-  if (STAFF_ROLES.includes(role)) return tabs;
-  return tabs.filter((tab) => tab.key !== 'spravy_ludia');
+  return tabs.filter((tab) => isTabAllowed(role, tab.key));
 }
 
 interface PortalNavigationProps {

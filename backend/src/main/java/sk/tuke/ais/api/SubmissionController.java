@@ -54,7 +54,7 @@ public class SubmissionController {
     }
 
     @GetMapping("/course/{courseId}")
-    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
     public List<SubmissionMetadataResponse> getCourseSubmissions(@PathVariable Long courseId) {
         return submissionService.getCourseSubmissions(courseId);
     }

@@ -122,7 +122,7 @@ public class DataInitializer implements CommandLineRunner {
         Student registrar = ensureUser("REGISTRAR", "Mária", "Kováčová", "referent123",
                 StudentRole.REGISTRAR, "maria.kovacova@tuke.sk", "Mgr.", "STUDIJNE-ODD", 0, "FEI");
         Student ubytovacka = ensureUser("UBYTOVACKA", "Katarína", "Horváthová", "ubyt123",
-                StudentRole.REGISTRAR, "katarina.horvathova@tuke.sk", "Bc.", "SDAJ-JEDLIKOVA", 0, "FEI");
+                StudentRole.UBYTOVACKA, "katarina.horvathova@tuke.sk", "Bc.", "SDAJ-JEDLIKOVA", 0, "FEI");
         Student admin = ensureUser("ADMIN", "AIS", "Administrátor", "admin123",
                 StudentRole.ADMIN, "admin@tuke.sk", "Ing.", "UVT-TUKE", 0, "FEI");
 
@@ -313,19 +313,42 @@ public class DataInitializer implements CommandLineRunner {
                     "DizP", "INFORMATIKA-PHD", "KKUI", "FEI", "2026/2027", "OpenSSL 3, Rust, Go, NIST PQC, Wireshark", teacher);
         }
 
-        // 9. Ubytovanie (ŠD Jedlíkova 9, Boženy Nemcovej)
-        if (dormitoryRepository.count() == 0) {
-            dormitoryRepository.save(new DormitoryApplication(
-                    jana, "2026/2027", "ŠD Jedlíkova 9, Košice",
-                    "2-lôžková izba (bunkový systém)", 165, 385,
-                    new BigDecimal("96.00"), "UBYTOVANY", "Blok B · Izba 412"
-            ));
-            dormitoryRepository.save(new DormitoryApplication(
-                    peter, "2026/2027", "ŠD Boženy Nemcovej 1, Košice",
-                    "2-lôžková izba s balkónom", 95, 295,
-                    new BigDecimal("88.50"), "PODANA", null
-            ));
-        }
+        // 9. Ubytovanie — demo žiadosti viazané na reálnych používateľov v DB (idempotentne: len ak študent žiadnu nemá)
+        ensureDormApplication(jana, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok B, izba č. 412, 4p.)", 165, 385, "96.00", "UBYTOVANY", "B/412");
+        ensureDormApplication(peter, "ŠD Boženy Nemcovej 1 (SDBN)", "2-lôžková izba s balkónom", 95, 295, "102.00", "PODANA", null);
+        demoResident(ensureDormApplication(martina, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok B, izba č. 412, 4p.)", 210, 342, "96.00", "UBYTOVANY", "B/412"),
+                "STUD_RADA", "CLEAN", "0", null);
+        Student lukas = ensureUser("AIS2026101", "Lukáš", "Hudák", "heslo123",
+                StudentRole.STUDENT, "lukas.hudak@student.tuke.sk", null, "INFORMATIKA-BC", 2, "FEI");
+        Student simona = ensureUser("AIS2026102", "Simona", "Vargová", "heslo123",
+                StudentRole.STUDENT, "simona.vargova@student.tuke.sk", null, "KYBERBEZPECNOST-BC", 1, "FEI");
+        Student david = ensureUser("AIS2026103", "Dávid", "Kollár", "heslo123",
+                StudentRole.STUDENT, "david.kollar@student.tuke.sk", null, "AUTOMATIZACIA-BC", 3, "SjF");
+        Student natalia = ensureUser("AIS2026104", "Natália", "Mihalíková", "heslo123",
+                StudentRole.STUDENT, "natalia.mihalikova@student.tuke.sk", null, "FINANCIE-BC", 1, "EkF");
+        Student matus = ensureUser("AIS2026105", "Matúš", "Šimko", "heslo123",
+                StudentRole.STUDENT, "matus.simko@student.tuke.sk", "Bc.", "UI-ING", 1, "FEI");
+        Student kristina = ensureUser("AIS2026106", "Kristína", "Baranová", "heslo123",
+                StudentRole.STUDENT, "kristina.baranova@student.tuke.sk", null, "GEOTECHNOLOGIE-BC", 2, "FBERG");
+        Student adam = ensureUser("AIS2026107", "Adam", "Polák", "heslo123",
+                StudentRole.STUDENT, "adam.polak@student.tuke.sk", "Bc.", "INFORMATIKA-ING", 2, "FEI");
+        demoResident(ensureDormApplication(lukas, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok A, izba č. 605, 6p.)", 320, 291, "96.00", "UBYTOVANY", "A/605"),
+                "STUD_POLICIA", "CLEAN", "0", null);
+        ensureDormApplication(simona, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok A, izba č. 605, 6p.)", 180, 248, "96.00", "PRIDELENE", "A/605");
+        demoResident(ensureDormApplication(david, "ŠD Jedlíkova 5 (SDJ5)", "Bunka 2+2 (SDJ5, Blok C, izba č. 301, 3p.)", 260, 233, "88.50", "UBYTOVANY", "C/301"),
+                "PC_KLUB", "PRIPOMENUTIE", "20.00", "Porušenie nočného kľudu po 22:00 (zápis Študentskej polície ŠD)");
+        ensureDormApplication(natalia, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok D, izba č. 208, 2p.)", 145, 196, "96.00", "PODANA", "D/208");
+        ensureDormApplication(matus, "ŠD Jedlíkova 13 (SDJ13)", "Bunka 2+2 (SDJ13, Blok B, izba č. 514, 5p.)", 390, 312, "92.00", "SPRACOVANA", "B/514");
+        ensureDormApplication(kristina, "ŠD Boženy Nemcovej 1 (SDBN)", "2-lôžková izba s balkónom", 40, 118, "102.00", "ZAMIETNUTE", null);
+        ensureDormApplication(adam, "ŠD Jedlíkova 9 (SDJ9)", "Bunka 2+2 (SDJ9, Blok C, izba č. 309, 3p.)", 230, 276, "96.00", "PRIDELENE", "C/309");
+        // staršie záznamy "Blok B · Izba 412" → jednotný formát "B/412"
+        dormitoryRepository.findAll().forEach(app -> {
+            String normalized = sk.tuke.ais.modules.portal.MaisPortalService.normalizeRoom(app.getAssignedRoom());
+            if (normalized != null && !normalized.equals(app.getAssignedRoom())) {
+                app.setAssignedRoom(normalized);
+                dormitoryRepository.save(app);
+            }
+        });
 
         // 10. Financie, Štipendiá a E-schránka
         if (financeRepository.count() == 0) {
@@ -464,6 +487,25 @@ public class DataInitializer implements CommandLineRunner {
     private Faculty ensureFaculty(University university, String code, String name) {
         return facultyRepository.findByCode(code)
                 .orElseGet(() -> facultyRepository.save(new Faculty(university, code, name)));
+    }
+
+    private DormitoryApplication ensureDormApplication(Student student, String dormitoryName, String roomType, int distanceKm,
+                                                       int points, String price, String status, String room) {
+        if (dormitoryRepository.findAllByStudent_IdOrderByCreatedAtDesc(student.getId()).isEmpty()) {
+            return dormitoryRepository.save(new DormitoryApplication(student, "2026/2027", dormitoryName, roomType,
+                    distanceKm, points, new BigDecimal(price), status, room));
+        }
+        return null;
+    }
+
+    /** Demo evidencia ŠD (funkcia, napomenutie, pokuta) — nastaví sa len pri prvom vytvorení žiadosti. */
+    private void demoResident(DormitoryApplication app, String orgRole, String disciplinary, String fineEur, String fineReason) {
+        if (app == null) return;
+        app.setOrgRole(orgRole);
+        app.setDisciplinaryStatus(disciplinary);
+        app.setFineEur(new BigDecimal(fineEur));
+        app.setFineReason(fineReason);
+        dormitoryRepository.save(app);
     }
 
     private Student ensureUser(String personalNumber, String firstName, String lastName, String rawPassword,

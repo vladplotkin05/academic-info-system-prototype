@@ -52,6 +52,20 @@ public class DormitoryApplication {
     @Column(name = "assigned_room", length = 40)
     private String assignedRoom;
 
+    /** Funkcia v ŠD: NONE, STUD_RADA, STUD_POLICIA, PC_KLUB, BEST_IAESTE. */
+    @Column(name = "org_role", nullable = false, length = 20)
+    private String orgRole = "NONE";
+
+    /** Disciplinárny záznam: CLEAN, PRIPOMENUTIE, NAPOMENUTIE_DOGANA, PODMIENECNE_VYLUCENIE. */
+    @Column(name = "disciplinary_status", nullable = false, length = 30)
+    private String disciplinaryStatus = "CLEAN";
+
+    @Column(name = "fine_eur", nullable = false, precision = 8, scale = 2)
+    private BigDecimal fineEur = BigDecimal.ZERO;
+
+    @Column(name = "fine_reason", length = 255)
+    private String fineReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 

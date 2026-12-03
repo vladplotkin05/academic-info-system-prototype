@@ -21,6 +21,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
+import java.math.RoundingMode;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -97,9 +99,18 @@ public class MaisPortalService {
     public void updateContactProfile(Long studentId, String phone, String email, String iban) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new StudentNotFoundException(studentId));
-        student.setPhone(phone);
+        String normalizedIban = iban == null ? "" : iban.replaceAll("\\s", "").toUpperCase();
+        String normalizedPhone = phone == null ? "" : phone.trim().replaceAll("\\s{2,}", " ");
+        // Obrana aj mimo controllera (napr. volanie zo služieb/testov)
+        if (!normalizedPhone.matches(MaisPortalController.PHONE_REGEX)) {
+            throw new IllegalArgumentException("Telefónne číslo musí byť v medzinárodnom formáte, napr. +421 905 123 456.");
+        }
+        if (!normalizedIban.matches(MaisPortalController.IBAN_REGEX)) {
+            throw new IllegalArgumentException("IBAN nemá platný formát.");
+        }
+        student.setPhone(normalizedPhone);
         student.setEmail(email);
-        student.setIban(iban.replaceAll("\\s", "").toUpperCase());
+        student.setIban(normalizedIban);
     }
 
     @Transactional(readOnly = true)
@@ -130,11 +141,20 @@ public class MaisPortalService {
             app.setAssignedRoom(assignedRoom);
         }
         DormitoryApplication saved = dormitoryRepository.save(app);
+        if (status != null && OCCUPYING_STATUSES.contains(status.toUpperCase())) {
+            // pri pridelení novej izby sa predchádzajúce ubytovanie toho istého študenta ukončí (žiadne duplicity v registri)
+            dormitoryRepository.findAllByStudent_IdOrderByCreatedAtDesc(app.getStudent().getId()).stream()
+                    .filter(other -> !other.getId().equals(saved.getId()) && OCCUPYING_STATUSES.contains(other.getStatus()))
+                    .forEach(other -> {
+                        other.setStatus("UKONCENE");
+                        dormitoryRepository.save(other);
+                    });
+        }
 
         notificationRepository.save(new Notification(app.getStudent(),
                 "Stav vašej žiadosti o ubytovanie (" + app.getDormitoryName() + ") bol zmenený na: " + status
                         + (assignedRoom != null && !assignedRoom.isBlank() ? ", izba: " + assignedRoom : "")));
-        auditLogService.record("REGISTRAR", "REGISTRAR", "DECIDE_DORMITORY",
+        auditLogService.record("UBYTOVACKA", "UBYTOVACKA", "DECIDE_DORMITORY",
                 "DormitoryApplication", String.valueOf(id),
                 "Zmenený stav ubytovania pre " + app.getStudent().getPersonalNumber() + " na " + status, assignedRoom);
 
@@ -180,6 +200,67 @@ public class MaisPortalService {
         int distance = Math.max(0, Math.min(100, Math.round(distanceKm / 2.0f)));
         int bonus = bonusPoints == null ? 0 : Math.max(-180, Math.min(255, bonusPoints));
         return prospech + distance + bonus;
+    }
+
+    public static final Set<String> ORG_ROLES = Set.of("NONE", "STUD_RADA", "STUD_POLICIA", "PC_KLUB", "BEST_IAESTE");
+    public static final Set<String> DISCIPLINARY_STATUSES = Set.of("CLEAN", "PRIPOMENUTIE", "NAPOMENUTIE_DOGANA", "PODMIENECNE_VYLUCENIE");
+    public static final BigDecimal MAX_SINGLE_FINE_EUR = new BigDecimal("500.00");
+    private static final String DEFAULT_FINE_REASON = "Porušenie Domového poriadku ŠDaJ TUKE";
+
+    /**
+     * Ubytovačka mení evidenciu ubytovaného študenta (funkcia v ŠD, disciplinárny záznam, pokuty).
+     * Všetky parametre sú voliteľné; null = bez zmeny.
+     */
+    @Transactional
+    public DormitoryDto updateResidentRecord(Long applicationId, String orgRole, String disciplinaryStatus,
+                                             BigDecimal addFineEur, boolean clearFine, String fineReason, String actor) {
+        DormitoryApplication app = dormitoryRepository.findById(applicationId)
+                .orElseThrow(() -> new PortalException("Žiadosť o ubytovanie neexistuje."));
+        if (!OCCUPYING_STATUSES.contains(app.getStatus())) {
+            throw new PortalException("Študent " + app.getStudent().getPersonalNumber()
+                    + " nie je ubytovaný (stav " + app.getStatus() + "), evidenciu ŠD nie je možné meniť.");
+        }
+        StringBuilder changes = new StringBuilder();
+        if (orgRole != null) {
+            String role = orgRole.trim().toUpperCase();
+            if (!ORG_ROLES.contains(role)) throw new IllegalArgumentException("Neznáma funkcia v ŠD: " + orgRole);
+            app.setOrgRole(role);
+            changes.append("funkcia=").append(role).append("; ");
+        }
+        if (disciplinaryStatus != null) {
+            String status = disciplinaryStatus.trim().toUpperCase();
+            if (!DISCIPLINARY_STATUSES.contains(status)) {
+                throw new IllegalArgumentException("Neznámy disciplinárny záznam: " + disciplinaryStatus);
+            }
+            app.setDisciplinaryStatus(status);
+            changes.append("disciplinárny záznam=").append(status).append("; ");
+            if (!"CLEAN".equals(status)) {
+                notificationRepository.save(new Notification(app.getStudent(),
+                        "Ubytovacie oddelenie ŠDaJ vám udelilo disciplinárny záznam: " + status + "."));
+            }
+        }
+        if (clearFine) {
+            app.setFineEur(BigDecimal.ZERO);
+            app.setFineReason(null);
+            changes.append("pokuty zrušené; ");
+        }
+        if (addFineEur != null) {
+            BigDecimal amount = addFineEur.setScale(2, RoundingMode.HALF_UP);
+            if (amount.signum() <= 0 || amount.compareTo(MAX_SINGLE_FINE_EUR) > 0) {
+                throw new IllegalArgumentException("Pokuta musí byť v rozsahu 0,01 – " + MAX_SINGLE_FINE_EUR + " EUR.");
+            }
+            String reason = fineReason == null || fineReason.isBlank() ? DEFAULT_FINE_REASON : fineReason.trim();
+            app.setFineEur(app.getFineEur().add(amount));
+            app.setFineReason(reason.length() > 255 ? reason.substring(0, 255) : reason);
+            changes.append("pokuta +").append(amount).append(" EUR; ");
+            notificationRepository.save(new Notification(app.getStudent(),
+                    "Ubytovacie oddelenie ŠDaJ vám udelilo pokutu " + amount + " EUR: " + reason));
+        }
+        DormitoryApplication saved = dormitoryRepository.save(app);
+        auditLogService.record(actor, "UBYTOVACKA", "UPDATE_DORM_RESIDENT",
+                "DormitoryApplication", String.valueOf(applicationId),
+                "Evidencia ŠD pre " + app.getStudent().getPersonalNumber() + ": " + changes.toString().trim(), null);
+        return DormitoryDto.from(saved);
     }
 
     // --- 2. Študentská anketa (Surveys) ---
@@ -354,7 +435,11 @@ public class MaisPortalService {
             boolean depositPaid,
             String status,
             String assignedRoom,
-            Instant createdAt) {
+            Instant createdAt,
+            String orgRole,
+            String disciplinaryStatus,
+            BigDecimal fineEur,
+            String fineReason) {
         public static DormitoryDto from(DormitoryApplication a) {
             return new DormitoryDto(
                     a.getId(),
@@ -370,7 +455,11 @@ public class MaisPortalService {
                     a.isDepositPaid(),
                     a.getStatus(),
                     a.getAssignedRoom(),
-                    a.getCreatedAt()
+                    a.getCreatedAt(),
+                    a.getOrgRole(),
+                    a.getDisciplinaryStatus(),
+                    a.getFineEur(),
+                    a.getFineReason()
             );
         }
     }
