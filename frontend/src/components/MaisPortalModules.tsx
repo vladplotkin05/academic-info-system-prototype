@@ -63,209 +63,22 @@ export interface DormResidentRecord {
   depositPaid: boolean;
 }
 
-const SLOVAK_FIRST_NAMES_M = [
-  'Lukáš', 'Martin', 'Tomáš', 'Michal', 'Marek', 'Jakub', 'Peter', 'Samuel', 'Dávid', 'Filip',
-  'Matúš', 'Juraj', 'Adam', 'Richard', 'Dominik', 'Patrik', 'Branislav', 'Róbert', 'Šimon', 'Ondrej',
-];
-const SLOVAK_LAST_NAMES_M = [
-  'Novák', 'Horváth', 'Kováč', 'Varga', 'Tóth', 'Nagy', 'Baláž', 'Szabó', 'Molnár', 'Lukáč',
-  'Kučera', 'Polák', 'Kollár', 'Oravec', 'Bartoš', 'Hudák', 'Urban', 'Šimko', 'Gajdoš', 'Zeman',
-];
-const SLOVAK_FIRST_NAMES_F = [
-  'Jana', 'Martina', 'Veronika', 'Zuzana', 'Katarína', 'Michaela', 'Lucia', 'Kristína', 'Simona', 'Natália',
-  'Barbora', ' Viktória', 'Nikola', 'Lenka', 'Mária', 'Andrea', 'Eva', 'Monika', 'ivana', 'Adriana',
-];
-const SLOVAK_LAST_NAMES_F = [
-  'Uhliarová', 'Kráľová', 'Tóthová', 'Kováčová', 'Horváthová', 'Vargová', 'Balážová', 'Lukáčová', 'Molnárová', 'Poláková',
-  'Kollárová', 'Oravcová', 'Hudáková', 'Šimková', 'Urbanová', 'Bartošová', 'Gajdošová', 'Zemanová', 'Kučerová', 'Nováková',
-];
+const OCCUPYING_STATUSES = ['PRIDELENE', 'UBYTOVANY'];
+const ROOM_CAPACITY = 2;
 
-const FACULTIES_LIST = [
-  'FEI (Informatika)',
-  'FEI (Kyberbezpečnosť)',
-  'FEI (Umelá inteligencia)',
-  'SjF (Strojárstvo)',
-  'EkF (Financie a bankovníctvo)',
-  'SvF (Stavebníctvo)',
-  'FBERG (Geotechnológie)',
-  'LF (Letecká doprava)',
-  'FMMR (Materiálové inžinierstvo)',
-  'FU (Architektúra a dizajn)',
-];
+/** "Blok B · Izba 412", "B/412", "SDJ9, Blok B, izba č. 412, 4p." → { block: 'B', room: '412' } (rovnako ako backend). */
+const parseRoom = (raw?: string | null): { block: 'A' | 'B' | 'C' | 'D'; room: string } | null => {
+  const m = raw?.match(/([A-D])\s*(?:[/·.,\-]|\s)*\s*(?:izba\s*(?:č\.)?\s*)?(\d{3,4})/i);
+  return m ? { block: m[1].toUpperCase() as 'A' | 'B' | 'C' | 'D', room: m[2] } : null;
+};
+const roomKey = (raw?: string | null): string | null => {
+  const parsed = parseRoom(raw);
+  return parsed ? `${parsed.block}/${parsed.room}` : null;
+};
 
-const FINE_REASONS_SK = [
-  'Porušenie nočného kľudu po 22:00 (zápis Študentskej polície ŠD)',
-  'Neporiadok na bunke pri hygienickej kontrole izieb',
-  'Nepovolený elektrospotrebič na izbe pri kontrole BOZP',
-  'Neohlásená návšteva na izbe po 23:00 hod.',
-  'Poškodenie inventáru izby (stolička / zámok dverí)',
-];
-
-function buildInitial120DormResidents(): DormResidentRecord[] {
-  const list: DormResidentRecord[] = [
-    {
-      id: 1,
-      name: 'Bc. Jana Uhliarová',
-      personalNumber: 'AIS2026001',
-      faculty: 'FEI (Informatika)',
-      studyYear: 1,
-      dormCode: 'SDJ9',
-      block: 'B',
-      floor: 4,
-      room: '412',
-      vspPoints: 82.4,
-      distanceKm: 165,
-      orgRole: 'PC_KLUB',
-      disciplinaryStatus: 'CLEAN',
-      fineEur: 0,
-      phone: '+421 905 412 889',
-      email: 'jana.uhliarova@student.tuke.sk',
-      depositPaid: true,
-    },
-    {
-      id: 2,
-      name: 'Bc. Martina Kráľová',
-      personalNumber: 'AIS2026002',
-      faculty: 'FEI (Kyberbezpečnosť)',
-      studyYear: 1,
-      dormCode: 'SDJ9',
-      block: 'B',
-      floor: 4,
-      room: '412',
-      vspPoints: 78.0,
-      distanceKm: 210,
-      orgRole: 'STUD_RADA',
-      disciplinaryStatus: 'CLEAN',
-      fineEur: 0,
-      phone: '+421 907 214 331',
-      email: 'martina.kralova@student.tuke.sk',
-      depositPaid: true,
-    },
-  ];
-
-  const blocks: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
-  const roomSuffixes = ['01', '02', '03', '04', '05', '06', '07', '08', '12'];
-
-  let idCounter = 3;
-  for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
-    const blk = blocks[bIdx];
-    for (let fl = 1; fl <= 6; fl++) {
-      for (let rIdx = 0; rIdx < roomSuffixes.length; rIdx++) {
-        if (list.length >= 120) break;
-        const roomNum = `${fl}${roomSuffixes[rIdx]}`;
-        if (blk === 'B' && fl === 4 && roomNum === '412') continue;
-
-        // Obsadíme väčšinu izieb 1 alebo 2 študentmi tak, aby bolo na každom bloku a poschodí živo
-        const bedsToFill = (bIdx + fl + rIdx) % 3 === 0 ? 2 : (bIdx + fl + rIdx) % 3 === 1 ? 1 : 0;
-        for (let bed = 0; bed < bedsToFill; bed++) {
-          if (list.length >= 120) break;
-          const isFemale = (idCounter + fl) % 2 === 0;
-          const firstName = isFemale
-            ? SLOVAK_FIRST_NAMES_F[idCounter % SLOVAK_FIRST_NAMES_F.length].trim()
-            : SLOVAK_FIRST_NAMES_M[idCounter % SLOVAK_FIRST_NAMES_M.length].trim();
-          const lastName = isFemale
-            ? SLOVAK_LAST_NAMES_F[(idCounter * 3) % SLOVAK_LAST_NAMES_F.length]
-            : SLOVAK_LAST_NAMES_M[(idCounter * 3) % SLOVAK_LAST_NAMES_M.length];
-          const prefix = idCounter % 3 === 0 ? 'Bc. ' : '';
-          const fullName = `${prefix}${firstName} ${lastName}`;
-          const personalNumber = `AIS2026${String(idCounter).padStart(3, '0')}`;
-          const faculty = FACULTIES_LIST[idCounter % FACULTIES_LIST.length];
-          const studyYear = (idCounter % 5) + 1;
-          const vspPoints = Number((61.5 + ((idCounter * 7) % 36) + (idCounter % 10) * 0.1).toFixed(2));
-          const distanceKm = 45 + ((idCounter * 29) % 420);
-
-          let orgRole: DormResidentRecord['orgRole'] = 'NONE';
-          if (idCounter % 11 === 0) orgRole = 'STUD_RADA';
-          else if (idCounter % 13 === 0) orgRole = 'STUD_POLICIA';
-          else if (idCounter % 9 === 0) orgRole = 'PC_KLUB';
-          else if (idCounter % 17 === 0) orgRole = 'BEST_IAESTE';
-
-          let disciplinaryStatus: DormResidentRecord['disciplinaryStatus'] = 'CLEAN';
-          let fineEur = 0;
-          let fineReason: string | undefined = undefined;
-
-          if (idCounter % 14 === 0) {
-            disciplinaryStatus = 'PRIPOMENUTIE';
-            fineEur = 15;
-            fineReason = FINE_REASONS_SK[idCounter % FINE_REASONS_SK.length];
-          } else if (idCounter % 19 === 0) {
-            disciplinaryStatus = 'NAPOMENUTIE_DOGANA';
-            fineEur = 30;
-            fineReason = FINE_REASONS_SK[(idCounter + 1) % FINE_REASONS_SK.length];
-          } else if (idCounter % 37 === 0) {
-            disciplinaryStatus = 'PODMIENECNE_VYLUCENIE';
-            fineEur = 50;
-            fineReason = FINE_REASONS_SK[(idCounter + 2) % FINE_REASONS_SK.length];
-          }
-
-          const cleanFirst = firstName
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '');
-          const cleanLast = lastName
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '');
-
-          list.push({
-            id: idCounter,
-            name: fullName,
-            personalNumber,
-            faculty,
-            studyYear,
-            dormCode: 'SDJ9',
-            block: blk,
-            floor: fl,
-            room: roomNum,
-            vspPoints,
-            distanceKm,
-            orgRole,
-            disciplinaryStatus,
-            fineEur,
-            fineReason,
-            phone: `+421 9${String(10 + (idCounter % 80)).padStart(2, '0')} ${String(100 + ((idCounter * 7) % 899))} ${String(100 + ((idCounter * 13) % 899))}`,
-            email: `${cleanFirst}.${cleanLast}.${idCounter}@student.tuke.sk`,
-            depositPaid: idCounter % 15 !== 0,
-          });
-          idCounter++;
-        }
-      }
-    }
-  }
-
-  // Ak ešte nemáme presne 120, doplníme do 120
-  while (list.length < 120) {
-    const blk = blocks[idCounter % 4];
-    const fl = (idCounter % 6) + 1;
-    const roomNum = `${fl}0${(idCounter % 8) + 1}`;
-    const firstName = SLOVAK_FIRST_NAMES_M[idCounter % SLOVAK_FIRST_NAMES_M.length];
-    const lastName = SLOVAK_LAST_NAMES_M[(idCounter * 5) % SLOVAK_LAST_NAMES_M.length];
-    list.push({
-      id: idCounter,
-      name: `Bc. ${firstName} ${lastName}`,
-      personalNumber: `AIS2026${String(idCounter).padStart(3, '0')}`,
-      faculty: FACULTIES_LIST[idCounter % FACULTIES_LIST.length],
-      studyYear: (idCounter % 3) + 1,
-      dormCode: 'SDJ9',
-      block: blk,
-      floor: fl,
-      room: roomNum,
-      vspPoints: 74.5,
-      distanceKm: 130 + (idCounter % 200),
-      orgRole: idCounter % 8 === 0 ? 'STUD_RADA' : 'NONE',
-      disciplinaryStatus: 'CLEAN',
-      fineEur: 0,
-      phone: `+421 908 441 ${String(100 + (idCounter % 899))}`,
-      email: `student.${idCounter}@student.tuke.sk`,
-      depositPaid: true,
-    });
-    idCounter++;
-  }
-
-  return list;
-}
-
-const INITIAL_DORM_RESIDENTS: DormResidentRecord[] = buildInitial120DormResidents();
+/** Body za prospech: VŠP 1,0 → 100 b., 4,0 → 0 b. (rovnaký vzorec ako backend). */
+export const vspToPoints = (vsp: number): number =>
+  vsp > 0 ? Math.round(Math.max(0, Math.min(100, ((4 - vsp) / 3) * 100))) : 0;
 
 const TUKE_DORMS = [
   { code: 'SDJ9', name: 'ŠD Jedlíkova 9 (SDJ9)', fee: 96.0, blocks: ['A', 'B', 'C', 'D'] as const, floors: [1, 2, 3, 4, 5, 6] },
@@ -273,6 +86,39 @@ const TUKE_DORMS = [
   { code: 'SDJ13', name: 'ŠD Jedlíkova 13 (SDJ13)', fee: 92.0, blocks: ['A', 'B'] as const, floors: [1, 2, 3, 4, 5, 6] },
   { code: 'SDBN', name: 'ŠD Boženy Nemcovej 1 (SDBN)', fee: 102.0, blocks: ['A', 'B'] as const, floors: [1, 2, 3, 4] },
 ];
+
+const dormCodeOf = (app: DormitoryApplication): string => {
+  const dorm = TUKE_DORMS.find((d) =>
+    app.roomType?.includes(`(${d.code},`) ||
+    app.dormitoryName === d.name ||
+    app.dormitoryName?.startsWith(d.name.split(' (')[0]));
+  return dorm?.code ?? 'SDJ9';
+};
+
+/** Register ubytovaných = žiadosti z databázy so stavom PRIDELENE / UBYTOVANY. */
+const residentFromApplication = (app: DormitoryApplication): DormResidentRecord | null => {
+  const parsed = parseRoom(app.assignedRoom);
+  if (!parsed || !OCCUPYING_STATUSES.includes(app.status)) return null;
+  return {
+    id: app.id,
+    name: app.studentName,
+    personalNumber: app.personalNumber,
+    faculty: 'FEI',
+    studyYear: 1,
+    dormCode: dormCodeOf(app),
+    block: parsed.block,
+    floor: Number(parsed.room.slice(0, -2)) || 1,
+    room: parsed.room,
+    vspPoints: app.pointsCalculated,
+    distanceKm: app.distanceKm,
+    orgRole: 'NONE',
+    disciplinaryStatus: 'CLEAN',
+    fineEur: 0,
+    phone: '',
+    email: `${app.personalNumber.toLowerCase()}@student.tuke.sk`,
+    depositPaid: app.depositPaid,
+  };
+};
 
 const ORG_ROLE_LABELS: Record<DormResidentRecord['orgRole'], { label: string; points: number; badgeClass: string }> = {
   NONE: { label: 'Bez funkcie', points: 0, badgeClass: 'bg-slate-100 text-slate-600' },
@@ -308,7 +154,30 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
   );
 
   // Stav 120 obyvateľov a izieb
-  const [residents, setResidents] = useState<DormResidentRecord[]>(INITIAL_DORM_RESIDENTS);
+  const [residents, setResidents] = useState<DormResidentRecord[]>([]);
+  const dbResidents = React.useMemo(
+    () => applications.map(residentFromApplication).filter((r): r is DormResidentRecord => r !== null),
+    [applications]
+  );
+  React.useEffect(() => {
+    // lokálne úpravy (funkcie v ŠD, napomenutia, pokuty) ponecháme pre študentov, ktorí v registri zostávajú
+    setResidents((prev) =>
+      dbResidents.map((r) => {
+        const old = prev.find((p) => p.id === r.id);
+        return old
+          ? { ...r, orgRole: old.orgRole, disciplinaryStatus: old.disciplinaryStatus, fineEur: old.fineEur, fineReason: old.fineReason, depositPaid: old.depositPaid, phone: old.phone }
+          : r;
+      })
+    );
+  }, [dbResidents]);
+
+  // Obsadenosť izieb zo servera (aj pre študenta, ktorý nevidí cudzie žiadosti)
+  const [occupancy, setOccupancy] = useState<Record<string, number>>({});
+  React.useEffect(() => {
+    apiFetch<Record<string, number>>('/api/portal/dormitories/occupancy')
+      .then((data) => setOccupancy(data || {}))
+      .catch(() => undefined);
+  }, [applications]);
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'STUD_RADA' | 'STUD_POLICIA' | 'PC_KLUB' | 'PENALTIES'>('ALL');
   const [blockFilter, setBlockFilter] = useState<'ALL' | 'A' | 'B' | 'C' | 'D'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -322,15 +191,40 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
   const [selectedRoomNum, setSelectedRoomNum] = useState<string>('412');
 
   // Dotazník žiadateľa (15 kritérií podľa MAIS TUKE)
-  const [qVspPoints, setQVspPoints] = useState<number>(0);
+  const [qVsp, setQVsp] = useState<number>(0); // VŠP načítaný zo systému (readonly)
+  const [qDistanceKm, setQDistanceKm] = useState<number>(165);
+  // Posledná uložená žiadosť študenta (z backendu) — po F5 z nej obnovíme zvolenú izbu a vzdialenosť
+  const myApplication = React.useMemo(() => {
+    if (isUbytovacka) return undefined;
+    const own = applications.filter((app) => user.studentId == null || app.studentId === user.studentId);
+    return [...own].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0];
+  }, [applications, isUbytovacka, user.studentId]);
+  const myApplicationKey = myApplication
+    ? `${myApplication.id}|${myApplication.assignedRoom ?? ''}|${myApplication.roomType}|${myApplication.distanceKm}`
+    : '';
+  React.useEffect(() => {
+    if (!myApplication) return;
+    const dorm = TUKE_DORMS.find((d) => myApplication.roomType?.includes(`(${d.code},`) || myApplication.dormitoryName === d.name);
+    if (dorm) setSelectedDormCode(dorm.code);
+    const room = myApplication.assignedRoom || '';
+    const m = room.match(/([A-D])\s*\/\s*(\d{3,4})/i) || myApplication.roomType?.match(/Blok\s+([A-D]),\s*izba\s*č\.\s*(\d{3,4})/i);
+    if (m) {
+      const blk = m[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+      const num = m[2];
+      setSelectedBlock(blk);
+      setSelectedRoomNum(num);
+      setSelectedFloor(Number(num.slice(0, num.length - 2)) || 1);
+    }
+    if (typeof myApplication.distanceKm === 'number' && myApplication.distanceKm > 0) setQDistanceKm(myApplication.distanceKm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myApplicationKey]);
   React.useEffect(() => {
     apiFetch<EnrollmentSheet[]>('/api/enrollment-sheets').then((rows) => {
       const average = rows[0]?.weightedStudyAverage;
-      if (typeof average === 'number' && average > 0) setQVspPoints(average);
+      if (typeof average === 'number' && average > 0) setQVsp(average);
     }).catch(() => undefined);
   }, []);
   const [qFinalYear, setQFinalYear] = useState<boolean>(true);
-  const [qDistanceKm, setQDistanceKm] = useState<number>(165);
   const [qReprezentacia, setQReprezentacia] = useState<boolean>(false);
   const [qSenat, setQSenat] = useState<boolean>(false);
   const [qStudOrg, setQStudOrg] = useState<boolean>(false);
@@ -345,9 +239,10 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
   const [qNadstandardnaDlzka, setQNadstandardnaDlzka] = useState<boolean>(false);
 
   // Výpočet 15 kritérií (presné poradie 1 až 15)
-  const distancePts = Math.min(100, Math.round(qDistanceKm / 2));
+  const distancePts = Math.max(0, Math.min(100, Math.round(qDistanceKm / 2)));
+  const vspPts = vspToPoints(qVsp);
   const criteriaRows = [
-    { id: 1, title: 'prospech - vážený študijný priemer', answer: `${qVspPoints.toFixed(2)} (1 j. = 1 b. max. 100 b.)`, pts: qVspPoints },
+    { id: 1, title: 'prospech - vážený študijný priemer', answer: qVsp > 0 ? `VŠP ${qVsp.toFixed(2)} (1,0 = 100 b., 4,0 = 0 b.)` : 'zatiaľ bez hodnotenia (0 b.)', pts: vspPts },
     { id: 2, title: 'vzdialenosť fakulty od miesta trvalého bydliska', answer: `${qDistanceKm} km (max. 100 b.)`, pts: distancePts },
     { id: 3, title: 'končiace ročníky (1. a 2. stupeň)', answer: qFinalYear ? 'A' : 'N', pts: qFinalYear ? 30 : 0 },
     { id: 4, title: 'reprezentácia TUKE alebo fakulty', answer: qReprezentacia ? 'A' : 'N', pts: qReprezentacia ? 25 : 0 },
@@ -365,6 +260,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
   ];
 
   const totalCalculatedPoints = criteriaRows.reduce((acc, r) => acc + r.pts, 0);
+  const bonusPoints = criteriaRows.filter((r) => r.id >= 3).reduce((acc, r) => acc + r.pts, 0);
 
   // Vygenerovanie izieb na zvolenom poschodí (napr. 401 až 408 + 412)
   const floorRoomNumbers = Array.from({ length: 8 }, (_, idx) => `${selectedFloor}0${idx + 1}`.replace('010', '10'));
@@ -391,65 +287,28 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
           roomType: `Bunka 2+2 (${formattedRoom})`,
           distanceKm: qDistanceKm,
           assignedRoom: `${selectedBlock}/${selectedRoomNum}`,
+          bonusPoints,
         }),
       });
-      setResidents((prev) => prev.filter((resident) => resident.personalNumber !== user.personalNumber));
-      notify('success', `Žiadosť a dotazník (${totalCalculatedPoints.toFixed(2)} b.) boli uložené. Zvolená izba: ${formattedRoom}`);
+      notify('success', `Žiadosť a dotazník (${savedApplication.pointsCalculated} b.) boli uložené. Zvolená izba: ${formattedRoom}`);
       onRefresh();
       setSubView('PREHĽAD');
       return savedApplication;
-    } catch {
-      notify('error', 'Žiadosť sa nepodarilo uložiť na server. Skontrolujte pripojenie a skúste znova.');
+    } catch (err: any) {
+      notify('error', err?.message || 'Žiadosť sa nepodarilo uložiť na server. Skontrolujte pripojenie a skúste znova.');
       return;
     }
-
-    setResidents((prev) => {
-      const existingIdx = prev.findIndex((r) => r.personalNumber === user.personalNumber);
-      const chosenRole: DormResidentRecord['orgRole'] = qStudRada
-        ? 'STUD_RADA'
-        : qStudPolicia
-        ? 'STUD_POLICIA'
-        : qPcKlub
-        ? 'PC_KLUB'
-        : qStudOrg
-        ? 'BEST_IAESTE'
-        : 'NONE';
-      const updatedRecord: DormResidentRecord = {
-        id: existingIdx >= 0 ? prev[existingIdx].id : Date.now(),
-        name: user.fullName,
-        personalNumber: user.personalNumber,
-        faculty: 'FEI (Informatika)',
-        studyYear: 1,
-        dormCode: selectedDormCode,
-        block: selectedBlock,
-        floor: selectedFloor,
-        room: selectedRoomNum,
-        vspPoints: qVspPoints,
-        distanceKm: qDistanceKm,
-        orgRole: chosenRole,
-        disciplinaryStatus: qNapomenutie ? 'NAPOMENUTIE_DOGANA' : 'CLEAN',
-        fineEur: 0,
-        phone: '+421 905 412 889',
-        email: `${user.personalNumber.toLowerCase()}@student.tuke.sk`,
-        depositPaid: true,
-      };
-      if (existingIdx >= 0) {
-        const copy = [...prev];
-        copy[existingIdx] = updatedRecord;
-        return copy;
-      }
-      return [updatedRecord, ...prev];
-    });
-
-    notify('success', `Žiadosť a dotazník (${totalCalculatedPoints.toFixed(2)} b.) boli uložené.`);
   };
 
   const handleAssignRoomByStaff = async (appId: number, roomStr: string) => {
+    const key = roomKey(roomStr);
+    const target = applications.find((app) => app.id === appId);
     const occupants = applications.filter((app) => app.id !== appId &&
-      app.assignedRoom?.trim().toLocaleLowerCase() === roomStr.trim().toLocaleLowerCase() &&
-      ['PRIDELENE', 'UBYTOVANY'].includes(app.status)).length;
-    if (occupants >= 2) {
-      notify('error', `Izba ${roomStr} je plná (kapacita 2 osoby). Vyberte inú izbu.`);
+      app.studentId !== target?.studentId &&
+      roomKey(app.assignedRoom) === key &&
+      OCCUPYING_STATUSES.includes(app.status)).length;
+    if (key && occupants >= ROOM_CAPACITY) {
+      notify('error', `Izba ${key} je plná (kapacita ${ROOM_CAPACITY} osoby). Žiadosť nie je možné potvrdiť.`);
       return;
     }
     try {
@@ -566,7 +425,9 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                     <td className="py-2.5 px-3">1 (Ing.)</td>
                     <td className="py-2.5 px-3 flex items-center gap-2 text-slate-900 font-bold">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      {`${selectedDormCode}, Blok ${selectedBlock}, izba č. ${selectedRoomNum}, ${selectedFloor}p.`}
+                      {myApplication
+                        ? `${selectedDormCode}, Blok ${selectedBlock}, izba č. ${selectedRoomNum}, ${selectedFloor}p. (${myApplication.status})`
+                        : 'Žiadosť zatiaľ nebola podaná'}
                     </td>
                     <td className="py-2.5 px-3">02.09.2026</td>
                     <td className="py-2.5 px-3 text-emerald-700 font-bold">Aktuálne ubytovaný</td>
@@ -867,8 +728,10 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {floorRoomNumbers.map((rNum) => {
-                  const occupants = getRoomOccupants(selectedDormCode, selectedBlock, selectedFloor, rNum);
-                  const isFull = occupants.length >= 2 && !occupants.some((o) => o.personalNumber === user.personalNumber);
+                  const key = `${selectedBlock}/${rNum}`;
+                  const isMine = !!myApplication && OCCUPYING_STATUSES.includes(myApplication.status) && roomKey(myApplication.assignedRoom) === key;
+                  const occupantCount = occupancy[key] ?? 0;
+                  const isFull = occupantCount >= ROOM_CAPACITY && !isMine;
                   const isSelected = selectedRoomNum === rNum;
 
                   return (
@@ -897,7 +760,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                                 : 'bg-emerald-100 text-emerald-800'
                             }`}
                           >
-                            {occupants.length}/2 lôžok
+                            {Math.min(occupantCount, ROOM_CAPACITY)}/{ROOM_CAPACITY} lôžok
                           </span>
                         </div>
                         <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
@@ -906,12 +769,10 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                       </div>
 
                       <div className="mt-2 pt-1.5 border-t border-current/10 space-y-1 text-[10px]">
-                        {occupants.length > 0 ? (
-                          occupants.map((occ) => (
-                            <div key={occ.id} className="truncate font-semibold">
-                              • {occ.name}
-                            </div>
-                          ))
+                        {occupantCount > 0 ? (
+                          <div className="truncate font-semibold">
+                            {isFull ? '✕ Izba je plná' : `• Obsadené: ${occupantCount}${isMine ? ' (vrátane vás)' : ''}`}
+                          </div>
                         ) : (
                           <div className={isSelected ? 'text-blue-100 italic' : 'text-emerald-700 font-semibold'}>
                             ✓ 2 voľné lôžka
@@ -945,15 +806,14 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  1. Body za prospech — Vážený študijný priemer (max. 100 b.)
+                  1. Prospech — vážený študijný priemer (automaticky zo systému, {vspPts} b. z max. 100 b.)
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  max={100}
-                  value={qVspPoints}
+                  type="text"
+                  value={qVsp > 0 ? qVsp.toFixed(2) : 'Zatiaľ bez hodnotenia'}
                   readOnly
+                  aria-readonly="true"
+                  title="Hodnota sa načítava zo zápisového listu a nedá sa upraviť"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm bg-slate-100"
                 />
               </div>
@@ -1121,7 +981,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                       {inspectedStudent.room}
                     </div>
                     <div className="text-[11px] text-blue-300">
-                      VŠP body: <strong>{inspectedStudent.vspPoints} b.</strong> • Vzdialenosť:{' '}
+                      Body žiadosti: <strong>{inspectedStudent.vspPoints} b.</strong> • Vzdialenosť:{' '}
                       <strong>{inspectedStudent.distanceKm} km</strong>
                     </div>
                   </div>

@@ -33,6 +33,11 @@ public class MaisPortalController {
         return portalService.getDormitoryApplications(scopedStudentId);
     }
 
+    @GetMapping("/dormitories/occupancy")
+    public Map<String, Long> getRoomOccupancy() {
+        return portalService.getRoomOccupancy();
+    }
+
     @PostMapping("/dormitories")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@aisAuth.isSelfOrStaff(authentication, #request.studentId())")

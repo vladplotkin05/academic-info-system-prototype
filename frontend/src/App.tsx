@@ -363,6 +363,13 @@ const I18N: Record<LangKey, Record<string, string>> = {
 };
 
 const SESSION_STORAGE_KEY = 'ais_tuke_session_user';
+const CURRENT_ACADEMIC_YEAR = '2026/2027';
+const GRADE_NUMERIC: Record<string, number> = { A: 1, B: 1.5, C: 2, D: 2.5, E: 3 };
+const weightedAverage = (list: Grade[]): number => {
+  const credits = list.reduce((sum, g) => sum + g.credits, 0);
+  if (!credits) return 0;
+  return list.reduce((sum, g) => sum + g.credits * (GRADE_NUMERIC[g.gradeValue] ?? 4), 0) / credits;
+};
 const TAB_KEYS: TabKey[] = ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'];
 const tabFromHash = (): TabKey => {
   const key = window.location.hash.replace(/^#\/?/, '').split('/')[0] as TabKey;
@@ -395,6 +402,7 @@ export function App() {
 
   // Filter & sort states for MAIS "Zvolené predmety"
   const [selectedPeriod, setSelectedPeriod] = useState<'ZS' | 'LS' | 'ALL'>('ZS');
+  const [studyView, setStudyView] = useState<'CURRENT' | 'BC'>('CURRENT');
   const [courseTypeFilter, setCourseTypeFilter] = useState<'ALL' | 'P' | 'PV' | 'V'>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('TYPE_ASC');
   const [selectedFacultyBanner, setSelectedFacultyBanner] = useState<string>('FEI');
@@ -1154,11 +1162,22 @@ export function App() {
   const enrolledCoursesList = courses.filter((c) => enrolledIds.includes(c.id));
   const periodEnrolledCourses = enrolledCoursesList.filter((c) => matchesSemester(c.semester, selectedPeriod));
   const periodCourseIds = new Set(periodEnrolledCourses.map((course) => course.id));
-  const periodGrades = grades.filter((grade) => periodCourseIds.has(grade.courseId));
-  const periodVsp = periodGrades.length
-    ? periodGrades.reduce((sum, grade) => sum + grade.credits * ({ A: 1, B: 1.5, C: 2, D: 2.5, E: 3 }[grade.gradeValue] ?? 4), 0) /
-      periodGrades.reduce((sum, grade) => sum + grade.credits, 0)
-    : 0;
+  // VŠP len z hodnotení aktuálneho akademického roka a vybraného semestra
+  const semesterOfCourse = (courseId: number) => courses.find((c) => c.id === courseId)?.semester;
+  const periodGrades = grades.filter((grade) =>
+    grade.academicYear === CURRENT_ACADEMIC_YEAR &&
+    (periodCourseIds.has(grade.courseId) || matchesSemester(semesterOfCourse(grade.courseId), selectedPeriod)));
+  const periodVsp = weightedAverage(periodGrades);
+
+  // Ukončené Bc. štúdium = hodnotenia z predchádzajúcich akademických rokov (len na čítanie)
+  const isIngStudent = user.role === 'STUDENT' && !(user.studyProgramCode || '').toUpperCase().endsWith('-BC');
+  const bcGrades = grades
+    .filter((grade) => grade.academicYear < CURRENT_ACADEMIC_YEAR)
+    .sort((a, b) => b.academicYear.localeCompare(a.academicYear) || a.courseCode.localeCompare(b.courseCode));
+  const hasCompletedBc = isIngStudent && ((user.titles || '').includes('Bc.') || /^Bc\./.test(user.fullName) || bcGrades.length > 0);
+  const bcVsp = weightedAverage(bcGrades);
+  const bcEarnedCredits = bcGrades.filter((g) => g.gradeValue !== 'FX').reduce((sum, g) => sum + g.credits, 0);
+  const bcYears = Array.from(new Set(bcGrades.map((g) => g.academicYear)));
   const filteredEnrolledCourses = sortCourses(
     enrolledCoursesList.filter((c) => {
       const matchSem = matchesSemester(c.semester, selectedPeriod);
@@ -1412,6 +1431,68 @@ export function App() {
           </div>
           ) : (
           <div className="space-y-6">
+            {hasCompletedBc && (
+              <div role="tablist" aria-label="Výber štúdia" className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm text-sm">
+                <button type="button" role="tab" aria-selected={studyView === 'CURRENT'} onClick={() => setStudyView('CURRENT')}
+                  className={`px-4 py-2 rounded-lg font-bold ${studyView === 'CURRENT' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  Ing. — aktuálne štúdium ({CURRENT_ACADEMIC_YEAR})
+                </button>
+                <button type="button" role="tab" aria-selected={studyView === 'BC'} onClick={() => setStudyView('BC')}
+                  className={`px-4 py-2 rounded-lg font-bold ${studyView === 'BC' ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  Bc. — ukončené štúdium (len na čítanie)
+                </button>
+              </div>
+            )}
+
+            {studyView === 'BC' && hasCompletedBc ? (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 text-sm">
+                <span aria-hidden="true">🔒</span>
+                <div>
+                  <div className="font-extrabold">Ukončené bakalárske štúdium — režim len na čítanie</div>
+                  <div className="text-xs mt-0.5">Zobrazujú sa archívne hodnotenia. Zápis predmetov, termíny ani žiadosti sa pre ukončené štúdium nedajú meniť.</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Hodnotené predmety (Bc.)</div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">{bcGrades.length} predmetov</div>
+                  <div className="text-xs text-slate-500 mt-1">{bcYears.length ? bcYears.join(', ') : 'Bez archívnych záznamov'}</div>
+                </div>
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Vážený študijný priemer (Bc.)</div>
+                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">{bcVsp ? bcVsp.toFixed(2) : '—'}</div>
+                </div>
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Získané kredity (Bc.)</div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">{bcEarnedCredits} ECTS</div>
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                {bcGrades.length ? (
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr><th className="py-2 px-4">Akad. rok</th><th className="py-2 px-4">Kód</th><th className="py-2 px-4">Predmet</th><th className="py-2 px-4">Kredity</th><th className="py-2 px-4">Hodnotenie</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {bcGrades.map((g) => (
+                        <tr key={g.id}>
+                          <td className="py-2 px-4">{g.academicYear}</td>
+                          <td className="py-2 px-4 font-mono text-xs">{g.courseCode}</td>
+                          <td className="py-2 px-4">{g.courseName}</td>
+                          <td className="py-2 px-4">{g.credits}</td>
+                          <td className="py-2 px-4 font-bold">{g.gradeValue} ({g.percentage} %)</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="p-6 text-sm text-slate-500">Systém neobsahuje archívne hodnotenia z bakalárskeho štúdia.</div>
+                )}
+              </div>
+            </div>
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div className="text-xs font-bold text-slate-500 uppercase">Zapísané predmety ({selectedPeriod === 'ALL' ? 'ZS + LS' : selectedPeriod} 2026/2027)</div>
@@ -1426,15 +1507,23 @@ export function App() {
                 <div className="text-2xl font-extrabold text-emerald-700 mt-1">
                   {periodVsp ? periodVsp.toFixed(2) : '—'}
                 </div>
-                <div className="text-xs text-slate-500 mt-1">Nárok na motivačné odborové štipendium</div>
+                <div className="text-xs text-slate-500 mt-1">
+                  {periodGrades.length
+                    ? `Z ${periodGrades.length} hodnotených predmetov (${selectedPeriod === 'ALL' ? 'ZS + LS' : selectedPeriod} ${CURRENT_ACADEMIC_YEAR})`
+                    : `V ${selectedPeriod === 'ALL' ? 'akademickom roku' : selectedPeriod === 'ZS' ? 'zimnom semestri' : 'letnom semestri'} ${CURRENT_ACADEMIC_YEAR} zatiaľ bez hodnotení`}
+                </div>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div className="text-xs font-bold text-slate-500 uppercase">Stav zápisného listu</div>
                 <div className="text-lg font-extrabold text-blue-700 mt-1">{sheets[0]?.status || 'SCHVALENY'}</div>
                 <div className="text-xs text-slate-500 mt-1">Študijný program: Informatika (FEI)</div>
-                <div className="text-[11px] text-slate-500 mt-1">Zobrazené výsledky a predmety patria vybranému semestru aktuálneho štúdia. Ukončené Bc. štúdium sa tu samostatne nezobrazuje, ak preň systém neposkytuje historický zápisový list.</div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  {hasCompletedBc ? 'Archívne výsledky Bc. štúdia nájdete v prepínači „Bc. — ukončené štúdium“ vyššie.' : 'Zobrazené výsledky patria vybranému semestru aktuálneho štúdia.'}
+                </div>
               </div>
             </div>
+            </>
+            )}
 
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">

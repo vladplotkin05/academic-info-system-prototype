@@ -14,11 +14,17 @@ import sk.tuke.ais.modules.audit.AuditLogService;
 import sk.tuke.ais.repository.CourseRepository;
 import sk.tuke.ais.repository.NotificationRepository;
 import sk.tuke.ais.repository.StudentRepository;
+import sk.tuke.ais.repository.GradeRepository;
+import sk.tuke.ais.modules.study.StudyAgendaService;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +39,13 @@ public class MaisPortalService {
     private final CourseRepository courseRepository;
     private final NotificationRepository notificationRepository;
     private final AuditLogService auditLogService;
+    private final GradeRepository gradeRepository;
+    private final StudyAgendaService studyAgendaService;
+
+    /** Kapacita jednej izby (bunka 2+2 → izba pre 2 osoby). */
+    public static final int ROOM_CAPACITY = 2;
+    private static final List<String> OCCUPYING_STATUSES = List.of("PRIDELENE", "UBYTOVANY");
+    private static final Pattern ROOM_PATTERN = Pattern.compile("(?i)(?:blok\\s*)?([A-D])\\s*(?:[/·.,\\-]|\\s)*\\s*(?:izba\\s*(?:č\\.)?\\s*)?(\\d{3,4})");
 
     // --- 1. Ubytovanie (Dormitories) ---
 
@@ -49,7 +62,13 @@ public class MaisPortalService {
         Student student = studentRepository.findById(request.studentId())
                 .orElseThrow(() -> new StudentNotFoundException(request.studentId()));
 
-        int points = 200 + Math.min(250, request.distanceKm());
+        double vsp = studyAgendaService.calculateWeightedStudyAverage(
+                gradeRepository.findAllByStudent_IdOrderByAcademicYearDescCourse_CodeAsc(student.getId()));
+        int points = calculateDormitoryPoints(vsp, request.distanceKm(), request.bonusPoints());
+        String room = normalizeRoom(request.assignedRoom());
+        if (room != null && countRoomOccupants(room, null, student.getId()) >= ROOM_CAPACITY) {
+            throw new PortalException("Izba " + room + " je už plná (kapacita " + ROOM_CAPACITY + " osoby). Vyberte inú izbu.");
+        }
         BigDecimal price = request.dormitoryName().contains("Jedlíkova 9")
                 ? new BigDecimal("96.00")
                 : new BigDecimal("88.50");
@@ -58,18 +77,18 @@ public class MaisPortalService {
                 .findFirstByStudent_IdAndAcademicYearAndStatusInOrderByCreatedAtDesc(
                         student.getId(), "2026/2027", List.of("PODANA", "SPRACOVANA"))
                 .orElseGet(() -> new DormitoryApplication(student, "2026/2027", request.dormitoryName(),
-                        request.roomType(), request.distanceKm(), points, price, "PODANA", request.assignedRoom()));
+                        request.roomType(), request.distanceKm(), points, price, "PODANA", room));
         application.setDormitoryName(request.dormitoryName());
         application.setRoomType(request.roomType());
         application.setDistanceKm(request.distanceKm());
         application.setPointsCalculated(points);
         application.setMonthlyPriceEur(price);
-        application.setAssignedRoom(request.assignedRoom());
+        application.setAssignedRoom(room);
         DormitoryApplication saved = dormitoryRepository.save(application);
 
         auditLogService.record(student.getPersonalNumber(), "STUDENT", "APPLY_DORMITORY",
                 "DormitoryApplication", String.valueOf(saved.getId()),
-                "Podaná žiadosť o ubytovanie v ŠD " + request.dormitoryName() + " (bodov: " + points + ")", null);
+                "Podaná žiadosť o ubytovanie v ŠD " + request.dormitoryName() + " (VŠP " + vsp + ", bodov: " + points + ")", null);
 
         return DormitoryDto.from(saved);
     }
@@ -94,11 +113,16 @@ public class MaisPortalService {
     public DormitoryDto decideDormitory(Long id, String status, String assignedRoom) {
         DormitoryApplication app = dormitoryRepository.findById(id)
                 .orElseThrow(() -> new PortalException("Žiadosť o ubytovanie neexistuje."));
-        if ("PRIDELENE".equalsIgnoreCase(status) && assignedRoom != null && !assignedRoom.isBlank()) {
-            long occupied = dormitoryRepository.countByAssignedRoomIgnoreCaseAndStatusInAndIdNot(
-                    assignedRoom.trim(), List.of("PRIDELENE", "UBYTOVANY"), id);
-            if (occupied >= 2) {
-                throw new PortalException("Izba " + assignedRoom + " je plná (kapacita 2 osoby). Vyberte inú izbu.");
+        if (assignedRoom == null || assignedRoom.isBlank()) {
+            assignedRoom = app.getAssignedRoom();
+        } else {
+            assignedRoom = normalizeRoom(assignedRoom);
+        }
+        if (status != null && OCCUPYING_STATUSES.contains(status.toUpperCase()) && assignedRoom != null) {
+            long occupied = countRoomOccupants(assignedRoom, id, app.getStudent().getId());
+            if (occupied >= ROOM_CAPACITY) {
+                throw new PortalException("Izba " + assignedRoom + " je plná (kapacita " + ROOM_CAPACITY
+                        + " osoby). Žiadosť nie je možné potvrdiť, vyberte inú izbu.");
             }
         }
         app.setStatus(status);
@@ -115,6 +139,47 @@ public class MaisPortalService {
                 "Zmenený stav ubytovania pre " + app.getStudent().getPersonalNumber() + " na " + status, assignedRoom);
 
         return DormitoryDto.from(saved);
+    }
+
+    /** Obsadenosť izieb (normalizovaná izba → počet pridelených/ubytovaných). Bez osobných údajov. */
+    @Transactional(readOnly = true)
+    public Map<String, Long> getRoomOccupancy() {
+        Map<String, Long> result = new TreeMap<>();
+        for (DormitoryApplication a : dormitoryRepository.findAll()) {
+            String room = normalizeRoom(a.getAssignedRoom());
+            if (room != null && OCCUPYING_STATUSES.contains(a.getStatus())) {
+                result.merge(room, 1L, Long::sum);
+            }
+        }
+        return result;
+    }
+
+    private long countRoomOccupants(String normalizedRoom, Long excludeApplicationId, Long excludeStudentId) {
+        return dormitoryRepository.findAll().stream()
+                .filter(a -> OCCUPYING_STATUSES.contains(a.getStatus()))
+                .filter(a -> excludeApplicationId == null || !excludeApplicationId.equals(a.getId()))
+                .filter(a -> excludeStudentId == null || !excludeStudentId.equals(a.getStudent().getId()))
+                .filter(a -> normalizedRoom.equals(normalizeRoom(a.getAssignedRoom())))
+                .count();
+    }
+
+    /** "Blok B · Izba 412", "B/412", "b 412" → "B/412". */
+    public static String normalizeRoom(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        Matcher m = ROOM_PATTERN.matcher(raw);
+        if (m.find()) return m.group(1).toUpperCase() + "/" + m.group(2);
+        return raw.trim().toUpperCase();
+    }
+
+    /**
+     * Body za ubytovanie: prospech (VŠP 1,0 → 100 b., 4,0 → 0 b.; bez známok 0 b.)
+     * + vzdialenosť (1 b. za 2 km, max. 100 b.) + ostatné kritériá dotazníka (orezané na -180 až +255 b.).
+     */
+    public static int calculateDormitoryPoints(double vsp, int distanceKm, Integer bonusPoints) {
+        int prospech = vsp <= 0 ? 0 : (int) Math.round(Math.max(0, Math.min(100, (4.0 - vsp) / 3.0 * 100.0)));
+        int distance = Math.max(0, Math.min(100, Math.round(distanceKm / 2.0f)));
+        int bonus = bonusPoints == null ? 0 : Math.max(-180, Math.min(255, bonusPoints));
+        return prospech + distance + bonus;
     }
 
     // --- 2. Študentská anketa (Surveys) ---
@@ -315,7 +380,8 @@ public class MaisPortalService {
             String dormitoryName,
             String roomType,
             int distanceKm,
-            String assignedRoom) {}
+            String assignedRoom,
+            Integer bonusPoints) {}
 
     public record ContactProfileDto(String phone, String email, String iban) {}
 
