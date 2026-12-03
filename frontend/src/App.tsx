@@ -1476,11 +1476,10 @@ export function App() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Zápisné listy na schválenie</div><div className="text-2xl font-extrabold mt-1">{sheets.filter((sh) => sh.status === 'ODOSLANY').length}</div><div className="text-xs text-slate-500 mt-1">z {sheets.length} zápisných listov</div></div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Žiadosti študentov na vybavenie</div><div className="text-2xl font-extrabold mt-1">{studentRequests.filter((r) => r.status === 'PODANA').length}</div><div className="text-xs text-slate-500 mt-1">z {studentRequests.length} žiadostí</div></div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Záverečné práce v evidencii</div><div className="text-2xl font-extrabold mt-1">{theses.length}</div><div className="text-xs text-slate-500 mt-1">obhajoby a termíny odovzdania</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs font-bold text-slate-500 uppercase">Schválené zápisné listy</div><div className="text-2xl font-extrabold mt-1">{sheets.filter((sh) => sh.status === 'SCHVALENY').length}</div><div className="text-xs text-slate-500 mt-1">v akademickom roku {CURRENT_ACADEMIC_YEAR}</div></div>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setActiveTab('studium')} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Zápisné listy a žiadosti</button>
-              <button type="button" onClick={() => setActiveTab('zaverecna_praca')} className="px-4 py-2 rounded-lg bg-slate-700 text-white font-bold">Záverečné práce</button>
             </div>
           </div>
           ) : user.role === 'TEACHER' ? (

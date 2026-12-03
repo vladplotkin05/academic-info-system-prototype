@@ -88,7 +88,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/submissions/*/evaluate").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/submissions/course/**").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/theses/topics", "/api/theses/*/reviews").hasAnyRole("TEACHER", "ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/theses/*/defense").hasAnyRole("TEACHER", "REGISTRAR", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/theses/*/defense").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)

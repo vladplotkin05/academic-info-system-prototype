@@ -13,7 +13,7 @@ export interface PortalTab {
 export const ROLE_TABS: Record<UserRole, string[]> = {
   STUDENT: ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'eschranka', 'profil'],
   TEACHER: ['uvod', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'spravy_ludia', 'eschranka', 'profil'],
-  REGISTRAR: ['uvod', 'studium', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'],
+  REGISTRAR: ['uvod', 'studium', 'spravy_ludia', 'eschranka', 'profil'],
   UBYTOVACKA: ['uvod', 'ubytovanie', 'rozvrh', 'eschranka', 'profil'],
   ADMIN: ['uvod', 'ubytovanie', 'zapis', 'terminy', 'studium', 'rozvrh', 'anketa', 'zaverecna_praca', 'tlacove_zostavy', 'spravy_ludia', 'eschranka', 'profil'],
 };

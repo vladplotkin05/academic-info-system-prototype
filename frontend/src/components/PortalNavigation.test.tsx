@@ -29,6 +29,9 @@ describe('PortalNavigation', () => {
     expect(isTabAllowed('TEACHER', 'ubytovanie')).toBe(false);
     expect(isTabAllowed('REGISTRAR', 'ubytovanie')).toBe(false);
     expect(isTabAllowed('REGISTRAR', 'anketa')).toBe(false);
+    expect(isTabAllowed('REGISTRAR', 'zaverecna_praca')).toBe(false);
+    expect(isTabAllowed('REGISTRAR', 'tlacove_zostavy')).toBe(false);
+    expect(getRoleVisibleTabs(all, 'REGISTRAR').map((t) => t.key)).toEqual(['uvod', 'studium', 'spravy_ludia', 'eschranka', 'profil']);
     expect(isTabAllowed('STUDENT', 'spravy_ludia')).toBe(false);
     expect(defaultTabForRole('UBYTOVACKA')).toBe('ubytovanie');
   });

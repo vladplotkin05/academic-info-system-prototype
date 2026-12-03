@@ -127,7 +127,7 @@ public class ThesisController {
     }
 
     @PostMapping("/{thesisId}/defense")
-    @PreAuthorize("hasAnyRole('TEACHER', 'REGISTRAR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
     public ThesisService.ThesisDto evaluateDefense(
             @PathVariable Long thesisId,
             @RequestBody ThesisService.DefenseEvaluationRequest request) {
