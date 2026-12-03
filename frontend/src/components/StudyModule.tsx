@@ -113,7 +113,7 @@ export function StudyModule(props: StudyModuleProps) {
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                1. Výkaz známok & Zápisný list (Zápočet / Skúška)
+                {user.role === 'REGISTRAR' ? '1. Zápisné listy na schválenie' : '1. Výkaz známok & Zápisný list (Zápočet / Skúška)'}
               </button>
               )}
               {canSeeSub('dochadzka') && (
@@ -206,6 +206,18 @@ export function StudyModule(props: StudyModuleProps) {
 
             {effectiveSub === 'hodnotenia' && (
               <>
+            {user.role === 'REGISTRAR' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 px-5 py-3 shadow-sm text-xs">
+                <span className="font-bold text-slate-900">Zápisné listy študentov ({sheets.length})</span>
+                <span className="text-slate-500">
+                  Na schválenie: <strong className="text-amber-700">{sheets.filter((sh) => sh.status === 'ODOSLANY').length}</strong> •
+                  Schválené: <strong className="text-emerald-700">{sheets.filter((sh) => sh.status === 'SCHVALENY').length}</strong>
+                </span>
+              </div>
+            )}
+            {user.role === 'REGISTRAR' && sheets.length === 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">Žiadne zápisné listy na spracovanie.</div>
+            )}
             {sheets
               .filter((sheet) => {
                 if (user.role === 'STUDENT') {
@@ -241,8 +253,12 @@ export function StudyModule(props: StudyModuleProps) {
                         <p className="text-xs text-slate-500 mt-1">
                           Fakulta: <strong>{sheet.facultyCode}</strong> • Program:{' '}
                           <strong>{sheet.studyProgramCode}</strong> • Ak. rok: <strong>{sheet.academicYear}</strong> •
-                          Zapísané kredity: <strong>{sheet.plannedCredits} ECTS</strong> • VŠP:{' '}
-                          <strong>{sheet.weightedStudyAverage.toFixed(2)}</strong>
+                          Zapísané kredity: <strong>{sheet.plannedCredits} ECTS</strong>
+                          {user.role !== 'REGISTRAR' && (
+                            <>
+                              {' '}• VŠP: <strong>{sheet.weightedStudyAverage.toFixed(2)}</strong>
+                            </>
+                          )}
                         </p>
                       </div>
 
@@ -292,6 +308,8 @@ export function StudyModule(props: StudyModuleProps) {
                 );
               })}
 
+            {/* Referentka nepracuje so známkami ani štatistikou VŠP — vidí len zápisné listy na schválenie */}
+            {user.role !== 'REGISTRAR' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -755,6 +773,7 @@ export function StudyModule(props: StudyModuleProps) {
                 )}
               </div>
             </div>
+            )}
               </>
             )}
           </div>
