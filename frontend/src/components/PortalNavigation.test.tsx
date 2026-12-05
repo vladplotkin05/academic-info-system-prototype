@@ -52,4 +52,19 @@ describe('PortalNavigation', () => {
       expect(within(nav).queryByRole('button', { name: hidden })).not.toBeInTheDocument();
     }
   });
+
+  it('aktívna sekcia sa posunie do zorného poľa (mobilné menu)', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { rerender } = render(<PortalNavigation tabs={tabs} activeTab="zapis" role="STUDENT" onSelect={vi.fn()} />);
+    rerender(<PortalNavigation tabs={tabs} activeTab="zapis" role="ADMIN" onSelect={vi.fn()} />);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'center' });
+  });
+
+  it('klik na sekciu zavolá onSelect s jej kľúčom', async () => {
+    const onSelect = vi.fn();
+    render(<PortalNavigation tabs={tabs} activeTab="zapis" role="ADMIN" onSelect={onSelect} />);
+    screen.getByRole('button', { name: 'Správy a ľudia' }).click();
+    expect(onSelect).toHaveBeenCalledWith('spravy_ludia');
+  });
 });

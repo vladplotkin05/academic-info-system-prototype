@@ -1,6 +1,9 @@
 package sk.tuke.ais;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -288,5 +291,76 @@ class SecurityRbacTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors").exists());
         }
+    }
+
+    // --- Matice prístupu podľa roly (každý riadok = samostatný test) ------------------------------
+
+    private String token(String role) {
+        return "Bearer " + jwtService.generateToken(9L, role, role);
+    }
+
+    @ParameterizedTest(name = "{0} prideľuje izbu → HTTP {1}")
+    @CsvSource({"STUDENT, 403", "TEACHER, 403", "REGISTRAR, 403", "UBYTOVACKA, 200", "ADMIN, 200"})
+    void dormitoryDecision_byRole(String role, int expected) throws Exception {
+        mockMvc.perform(post("/api/portal/dormitories/1/decision")
+                        .header(HttpHeaders.AUTHORIZATION, token(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PRIDELENE\",\"assignedRoom\":\"A/605\"}"))
+                .andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest(name = "{0} mení evidenciu ubytovaného → HTTP {1}")
+    @CsvSource({"STUDENT, 403", "TEACHER, 403", "REGISTRAR, 403", "UBYTOVACKA, 200", "ADMIN, 200"})
+    void residentRecord_byRole(String role, int expected) throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/portal/dormitories/7/resident")
+                        .header(HttpHeaders.AUTHORIZATION, token(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orgRole\":\"PC_KLUB\"}"))
+                .andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest(name = "{0} číta cudzie žiadosti o ubytovanie → HTTP {1}")
+    @CsvSource({"STUDENT, 403", "TEACHER, 403", "REGISTRAR, 403", "UBYTOVACKA, 200", "ADMIN, 200"})
+    void foreignDormitoryApplications_byRole(String role, int expected) throws Exception {
+        mockMvc.perform(get("/api/portal/dormitories").param("studentId", "1")
+                        .header(HttpHeaders.AUTHORIZATION, token(role)))
+                .andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest(name = "{0} rozhoduje žiadosť študenta → HTTP {1}")
+    @CsvSource({"STUDENT, 403", "TEACHER, 403", "UBYTOVACKA, 403", "REGISTRAR, 200", "ADMIN, 200"})
+    void studentRequestDecision_byRole(String role, int expected) throws Exception {
+        mockMvc.perform(post("/api/portal/requests/1/decision")
+                        .header(HttpHeaders.AUTHORIZATION, token(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SCHVALENA\",\"registrarComment\":\"OK\"}"))
+                .andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest(name = "{0} zverejňuje oznam → HTTP {1}")
+    @CsvSource({"STUDENT, 403", "TEACHER, 201", "REGISTRAR, 201", "UBYTOVACKA, 201", "ADMIN, 201"})
+    void announcement_byRole(String role, int expected) throws Exception {
+        mockMvc.perform(post("/api/portal/announcements")
+                        .header(HttpHeaders.AUTHORIZATION, token(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"facultyCode\":\"FEI\",\"category\":\"INFO\",\"title\":\"Oznam\",\"body\":\"Text\",\"authorName\":\"X\",\"important\":false}"))
+                .andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest(name = "bez prihlásenia {0} → HTTP 401")
+    @ValueSource(strings = {"/api/portal/dormitories", "/api/portal/dormitories/occupancy", "/api/portal/profile", "/api/portal/requests"})
+    void portalEndpointsRequireLogin(String path) throws Exception {
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest(name = "neplatný telefón \"{0}\" → HTTP 400")
+    @ValueSource(strings = {"0905123456", "+421 905 ABC", "+421 12", "volaj mi", "+0 905 123 456", "+421--905123456"})
+    void profileRejectsInvalidPhone(String phone) throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/portal/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(1L, "AIS2026001", "STUDENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"" + phone + "\",\"email\":\"a@b.sk\",\"iban\":\"SK8975000000004012345678\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phone").exists());
     }
 }

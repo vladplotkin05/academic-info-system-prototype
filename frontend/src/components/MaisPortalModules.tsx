@@ -63,20 +63,24 @@ export interface DormResidentRecord {
   depositPaid: boolean;
 }
 
-const OCCUPYING_STATUSES = ['PRIDELENE', 'UBYTOVANY'];
-const ROOM_CAPACITY = 2;
+export const OCCUPYING_STATUSES = ['PRIDELENE', 'UBYTOVANY'];
+export const ROOM_CAPACITY = 2;
 
 /** "Blok B · Izba 412", "B/412", "SDJ9, Blok B, izba č. 412, 4p." → { block: 'B', room: '412' } (rovnako ako backend). */
-const parseRoom = (raw?: string | null): { block: 'A' | 'B' | 'C' | 'D'; room: string } | null => {
+export const parseRoom = (raw?: string | null): { block: 'A' | 'B' | 'C' | 'D'; room: string } | null => {
   const m = raw?.match(/([A-D])\s*(?:[/·.,\-]|\s)*\s*(?:izba\s*(?:č\.)?\s*)?(\d{3,4})/i);
   return m ? { block: m[1].toUpperCase() as 'A' | 'B' | 'C' | 'D', room: m[2] } : null;
 };
-const roomKey = (raw?: string | null): string | null => {
+export const roomKey = (raw?: string | null): string | null => {
   const parsed = parseRoom(raw);
   return parsed ? `${parsed.block}/${parsed.room}` : null;
 };
 
 /** Body za prospech: VŠP 1,0 → 100 b., 4,0 → 0 b. (rovnaký vzorec ako backend). */
+/** Slovenské skloňovanie: 1 študent, 2 – 4 študenti, 0 a 5+ študentov. */
+export const studentsLabel = (count: number): string =>
+  `${count} ${count === 1 ? 'študent' : count >= 2 && count <= 4 ? 'študenti' : 'študentov'}`;
+
 export const vspToPoints = (vsp: number): number =>
   vsp > 0 ? Math.round(Math.max(0, Math.min(100, ((4 - vsp) / 3) * 100))) : 0;
 
@@ -87,7 +91,7 @@ const TUKE_DORMS = [
   { code: 'SDBN', name: 'ŠD Boženy Nemcovej 1 (SDBN)', fee: 102.0, blocks: ['A', 'B'] as const, floors: [1, 2, 3, 4] },
 ];
 
-const dormCodeOf = (app: DormitoryApplication): string => {
+export const dormCodeOf = (app: DormitoryApplication): string => {
   const dorm = TUKE_DORMS.find((d) =>
     app.roomType?.includes(`(${d.code},`) ||
     app.dormitoryName === d.name ||
@@ -96,7 +100,7 @@ const dormCodeOf = (app: DormitoryApplication): string => {
 };
 
 /** Register ubytovaných = žiadosti z databázy so stavom PRIDELENE / UBYTOVANY. */
-const residentFromApplication = (app: DormitoryApplication): DormResidentRecord | null => {
+export const residentFromApplication = (app: DormitoryApplication): DormResidentRecord | null => {
   const parsed = parseRoom(app.assignedRoom);
   if (!parsed || !OCCUPYING_STATUSES.includes(app.status)) return null;
   return {
@@ -414,7 +418,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              3. Panel Ubytovačky (Správa ŠDaJ — {residents.length} študentov)
+              3. Panel Ubytovačky (Správa ŠDaJ — {studentsLabel(residents.length)})
             </button>
           )}
         </div>
@@ -914,7 +918,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
               <div className="text-[11px] font-bold uppercase text-slate-400">Ubytovaní študenti v zozname</div>
-              <div className="text-2xl font-extrabold text-slate-900 mt-1">{residents.length} študentov</div>
+              <div className="text-2xl font-extrabold text-slate-900 mt-1">{studentsLabel(residents.length)}</div>
               <div className="text-xs text-blue-600 font-semibold mt-0.5">ŠD Jedlíkova 9 (Bloky A – D, 1. – 6. posch.)</div>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -927,7 +931,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
               <div className="text-[11px] font-bold uppercase text-slate-400">Napomenutia a pripomenutia</div>
               <div className="text-2xl font-extrabold text-rose-600 mt-1">
-                {residents.filter((r) => r.disciplinaryStatus !== 'CLEAN').length} študenti
+                {studentsLabel(residents.filter((r) => r.disciplinaryStatus !== 'CLEAN').length)}
               </div>
               <div className="text-xs text-rose-700 font-semibold mt-0.5">Zrážka -15 až -100 bodov</div>
             </div>
@@ -1402,7 +1406,7 @@ export const DormitoryModule: React.FC<DormitoryProps> = ({ user, applications, 
                   {applications.map((app) => (
                     <div
                       key={app.id}
-                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs"
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs"
                     >
                       <div>
                         <div className="font-bold text-slate-900">
@@ -1659,9 +1663,9 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({
             </div>
           ) : (
             decisions.map((d) => (
-              <div key={d.id} className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
+              <div key={d.id} className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
                       {d.documentCode || 'ROZHODNUTIE'}
                     </span>
@@ -1669,7 +1673,7 @@ export const EschrankaFinanceModule: React.FC<EschrankaProps> = ({
                   </div>
                   <p className="text-xs text-slate-600 mt-1">{d.description}</p>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold shrink-0">
+                <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold shrink-0">
                   {d.status} (Právoplatné)
                 </span>
               </div>

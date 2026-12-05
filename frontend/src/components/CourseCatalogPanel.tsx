@@ -48,12 +48,12 @@ export function CourseCatalogPanel(props: CourseCatalogPanelProps) {
                   {/* Filtre: Obdobie, P/PV/V a Zoradenie */}
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs text-slate-700">
                     <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                         <span className="font-bold">{tr('period')}:</span>
                         <select
                           value={selectedPeriod}
                           onChange={(e) => setSelectedPeriod(e.target.value as 'ZS' | 'LS' | 'ALL')}
-                          className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-800"
+                          className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-800 max-w-full min-w-0"
                         >
                           <option value="ZS">Zimný semester (ZS 2026/2027)</option>
                           <option value="LS">Letný semester (LS 2026/2027)</option>
@@ -61,13 +61,13 @@ export function CourseCatalogPanel(props: CourseCatalogPanelProps) {
                         </select>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                         <ArrowUpDown className="w-4 h-4 text-blue-600" />
                         <span className="font-bold">{tr('sortBy')}:</span>
                         <select
                           value={sortBy}
                           onChange={(e) => setSortBy(e.target.value as SortKey)}
-                          className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-800"
+                          className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-800 max-w-full min-w-0"
                         >
                           <option value="TYPE_ASC">{tr('sortTypeAsc')}</option>
                           <option value="TYPE_DESC">{tr('sortTypeDesc')}</option>
@@ -79,7 +79,7 @@ export function CourseCatalogPanel(props: CourseCatalogPanelProps) {
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200/80">
                       {/* Filter P / PV / V / Všetky */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0" role="group" aria-label="Filter záväznosti">
                         <span className="font-bold text-slate-600 mr-1">Filter záväznosti:</span>
                         {(
                           [

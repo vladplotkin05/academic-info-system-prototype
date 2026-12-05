@@ -2,7 +2,7 @@ export type PortalLang = 'SK' | 'EN' | 'UA';
 
 // Komplexný slovník fráz a pojmov MAIS TUKE (SK -> [EN, UA])
 // Zoradené pri aplikácii od najdlhších po najkratšie, aby sa najprv preložili celé vety a následne dynamické časti.
-const DICTIONARY: [string, string, string][] = [
+export const DICTIONARY: [string, string, string][] = [
   // Hlavička a navigácia
   ['TECHNICKÁ UNIVERZITA V KOŠICIACH', 'TECHNICAL UNIVERSITY OF KOŠICE', 'ТЕХНІЧНИЙ УНІВЕРСИТЕТ У КОШИЦЯХ'],
   ['Technická univerzita v Košiciach', 'Technical University of Košice', 'Технічний університет у Кошицях'],
@@ -18,6 +18,7 @@ const DICTIONARY: [string, string, string][] = [
   ['Zavrieť', 'Close', 'Закрити'],
   ['Dokumenty', 'Documents', 'Документи'],
   ['Môj profil', 'My Profile', 'Мій профіль'],
+  ['Úradné hodiny', 'Office hours', 'Години прийому'],
 
   // Úvod (Dashboard)
   ['Zapísané predmety (2026/2027)', 'Enrolled courses (2026/2027)', 'Записані предмети (2026/2027)'],
@@ -504,18 +505,20 @@ const lastTranslatedNodes = new WeakMap<Node, string>();
 const originalPlaceholders = new WeakMap<Element, string>();
 const lastTranslatedPlaceholders = new WeakMap<Element, string>();
 
+// Jeden prechod textom: na každej pozícii sa nahradí najdlhší slovenský kľúč a už preložený text sa znova
+// neprekladá (inak by sa z „My Profile“ kratším kľúčom „Profil“ stalo „My Profilee“).
+const DICTIONARY_BY_SK = new Map(SORTED_DICTIONARY.map((entry) => [entry[0], entry] as const));
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Kľúč sa nahradí len ako celé slovo – „Profil“ sa nesmie nájsť vnútri už preloženého „My Profile“.
+const DICTIONARY_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${SORTED_DICTIONARY.map((entry) => escapeRegExp(entry[0])).join('|')})(?![\\p{L}\\p{N}])`,
+  'gu'
+);
+
 export function translateString(skText: string, lang: PortalLang): string {
   if (lang === 'SK' || !skText || !skText.trim()) return skText;
   const targetIdx = lang === 'EN' ? 1 : 2;
-  let result = skText;
-
-  for (const entry of SORTED_DICTIONARY) {
-    const sk = entry[0];
-    if (result.includes(sk)) {
-      result = result.split(sk).join(entry[targetIdx]);
-    }
-  }
-  return result;
+  return skText.replace(DICTIONARY_PATTERN, (match) => DICTIONARY_BY_SK.get(match)?.[targetIdx] ?? match);
 }
 
 export function applyDomTranslation(root: HTMLElement | null, lang: PortalLang) {
